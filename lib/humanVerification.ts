@@ -1,5 +1,5 @@
 export const HUMAN_COOKIE_NAME = "zonenew_human";
-export const HUMAN_COOKIE_MAX_AGE_SECONDS = 300;
+export const HUMAN_COOKIE_MAX_AGE_SECONDS = 1000;
 
 function getRequiredEnv(name: string): string {
   const v = process.env[name];
