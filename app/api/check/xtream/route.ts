@@ -23,6 +23,8 @@ const NO_STORE_HEADERS = {
 type JsonRecord = Record<string, unknown>;
 
 function requireClient(req: Request): Response | null {
+  // Lightweight anti-abuse gate. Not a security boundary by itself,
+  // but blocks naive scripts that just replay the endpoint without your UI.
   const v = req.headers.get("x-zonenew-client");
   if (v !== "1") {
     return NextResponse.json(
@@ -38,6 +40,8 @@ function asObj(v: unknown): JsonRecord {
 }
 
 function formatExpiry(exp: unknown): string {
+  // Xtream typically returns expiry as epoch seconds (`exp_date`).
+  // We normalize it to a stable YYYY-MM-DD string for UI display.
   const v =
     typeof exp === "string" || typeof exp === "number"
       ? String(exp).trim()
@@ -64,6 +68,15 @@ async function readJsonBody(req: Request): Promise<JsonRecord> {
   }
 }
 
+/**
+ * Parse an Xtream URL that may be:
+ * - Base server URL: http://host:port
+ * - M3U playlist:    http://host:port/get.php?username=U&password=P&type=m3u
+ * - Player API URL:  http://host:port/player_api.php?username=U&password=P
+ *
+ * Returns a normalized base URL and credentials, preferring explicit
+ * body fields but falling back to query parameters when missing.
+ */
 function parseXtreamFromUrl(
   rawUrl: string,
   bodyUsername: string,
@@ -75,7 +88,6 @@ function parseXtreamFromUrl(
 
   try {
     const u = new URL(trimmed);
-    const path = u.pathname.toLowerCase();
 
     if (!username) {
       const qUser = u.searchParams.get("username");
@@ -87,14 +99,6 @@ function parseXtreamFromUrl(
     }
 
     const base = `${u.protocol}//${u.host}`;
-
-    if (path === "/get.php" || path === "/player_api.php") {
-      return {
-        baseUrl: normalizeUrl(base),
-        username,
-        password,
-      };
-    }
 
     return {
       baseUrl: normalizeUrl(base),
@@ -108,6 +112,57 @@ function parseXtreamFromUrl(
       password,
     };
   }
+}
+
+/**
+ * Extracts a structured, human-readable reason from a fetch() TypeError.
+ * Node/undici throws `TypeError: fetch failed` for ALL network-level
+ * failures (DNS, connection refused, reset, timeout, TLS errors, etc.)
+ * and stashes the real diagnostic on `error.cause`, NOT `error.message`.
+ * See: https://github.com/vercel/next.js/issues/49896
+ */
+function describeFetchError(e: unknown): { message: string; causeCode?: string } {
+  const isAbort =
+    typeof e === "object" &&
+    e !== null &&
+    "name" in e &&
+    (e as { name?: unknown }).name === "AbortError";
+
+  if (isAbort) {
+    return { message: "Request timed out. Try again." };
+  }
+
+  const cause =
+    typeof e === "object" && e !== null && "cause" in e
+      ? (e as { cause?: unknown }).cause
+      : undefined;
+
+  const causeCode =
+    typeof cause === "object" && cause !== null && "code" in cause
+      ? String((cause as { code?: unknown }).code)
+      : undefined;
+
+  if (causeCode) {
+    return {
+      message: `Network error contacting Xtream server (${causeCode}).`,
+      causeCode,
+    };
+  }
+
+  const causeMessage =
+    cause instanceof Error
+      ? cause.message
+      : typeof cause === "string"
+      ? cause
+      : undefined;
+
+  if (causeMessage) {
+    return { message: `Network error contacting Xtream server: ${causeMessage}` };
+  }
+
+  return {
+    message: e instanceof Error ? e.message : "Unknown error.",
+  };
 }
 
 export async function POST(req: Request) {
@@ -190,13 +245,32 @@ export async function POST(req: Request) {
 
     const apiUrl = `${baseUrl.replace(/\/+$/, "")}/player_api.php?${qs.toString()}`;
 
-    const res = await fetchWithTimeout(apiUrl, {
-      method: "GET",
-      headers: {
-        "User-Agent": "IPTVChecker/1.0",
-      },
-      timeoutMs: 20000,
-    });
+    // Debug visibility: log the exact outgoing URL so it can be diffed
+    // against a working manual/browser request if issues recur.
+    console.log("XTREAM_REQUEST", requestId, apiUrl);
+
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(apiUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": "VLC/3.0.20 LibVLC/3.0.20",
+        },
+        timeoutMs: 20000,
+      });
+    } catch (e: unknown) {
+      const { message, causeCode } = describeFetchError(e);
+      console.error("XTREAM_FETCH_ERROR", requestId, {
+        apiUrl,
+        message,
+        causeCode,
+        raw: e,
+      });
+      return NextResponse.json(
+        { requestId, ok: false, error: message, causeCode },
+        { status: 502, headers: NO_STORE_HEADERS },
+      );
+    }
 
     if (!res.ok) {
       return NextResponse.json(
@@ -212,7 +286,21 @@ export async function POST(req: Request) {
       );
     }
 
-    const json = await safeJson(res);
+    let json: unknown;
+    try {
+      json = await safeJson(res);
+    } catch (e: unknown) {
+      console.error("XTREAM_JSON_ERROR", requestId, e);
+      return NextResponse.json(
+        {
+          requestId,
+          ok: false,
+          error: e instanceof Error ? e.message : "Server returned invalid JSON.",
+        },
+        { status: 502, headers: NO_STORE_HEADERS },
+      );
+    }
+
     const jsonObj = asObj(json);
     const userInfo = asObj(jsonObj["user_info"]);
     const serverInfo = asObj(jsonObj["server_info"]);
@@ -255,14 +343,10 @@ export async function POST(req: Request) {
       { headers: NO_STORE_HEADERS },
     );
   } catch (e: unknown) {
-    const msg =
-      typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError"
-        ? "Request timed out. Try again."
-        : e instanceof Error
-        ? e.message
-        : "Unknown error.";
+    const { message, causeCode } = describeFetchError(e);
+    console.error("XTREAM_ROUTE_ERROR", requestId, { message, causeCode, raw: e });
     return NextResponse.json(
-      { requestId, ok: false, error: msg },
+      { requestId, ok: false, error: message, causeCode },
       { status: 500, headers: NO_STORE_HEADERS },
     );
   }
