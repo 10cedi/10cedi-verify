@@ -58,6 +58,46 @@ async function readJsonBody(req: Request): Promise<unknown> {
   }
 }
 
+/**
+ * Extracts a structured, human-readable reason from a fetch() TypeError.
+ * Node/undici throws `TypeError: fetch failed` for ALL network-level
+ * failures (DNS, connection refused, reset, timeout, TLS errors, etc.)
+ * and stashes the real diagnostic on `error.cause`, NOT `error.message`.
+ * See: https://github.com/vercel/next.js/issues/49896
+ */
+function describeFetchError(e: unknown): { message: string; causeCode?: string } {
+  const isAbort =
+    typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError";
+
+  if (isAbort) {
+    return { message: "Request timed out. Try again." };
+  }
+
+  const cause = typeof e === "object" && e !== null && "cause" in e ? (e as { cause?: unknown }).cause : undefined;
+
+  const causeCode =
+    typeof cause === "object" && cause !== null && "code" in cause
+      ? String((cause as { code?: unknown }).code)
+      : undefined;
+
+  if (causeCode) {
+    return {
+      message: `Network error contacting Xtream server (${causeCode}).`,
+      causeCode,
+    };
+  }
+
+  const causeMessage = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : undefined;
+
+  if (causeMessage) {
+    return { message: `Network error contacting Xtream server: ${causeMessage}` };
+  }
+
+  return {
+    message: e instanceof Error ? e.message : "Unknown error.",
+  };
+}
+
 type XtreamCategory = { id: string; name: string };
 
 type XtreamChannel = {
@@ -88,7 +128,7 @@ export async function POST(req: Request) {
     if (!(await isHumanVerified(req, Date.now()))) {
       return NextResponse.json(
         { requestId, ok: false, error: "Human verification required.", code: "human_verification_required" },
-        { status: 403, headers: NO_STORE_HEADERS }
+        { status: 403, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -124,7 +164,7 @@ export async function POST(req: Request) {
     } catch (e: unknown) {
       return NextResponse.json(
         { requestId, ok: false, error: e instanceof Error ? e.message : "Invalid input." },
-        { status: 400, headers: NO_STORE_HEADERS }
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -139,15 +179,22 @@ export async function POST(req: Request) {
       action: "get_live_categories",
     });
 
-    const categoriesRes = await fetchWithTimeout(apiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "IPTVChecker/1.0",
-      },
-      body: categoriesForm.toString(),
-      timeoutMs: 20000,
-    });
+    let categoriesRes: Response;
+    try {
+      categoriesRes = await fetchWithTimeout(apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "VLC/3.0.20 LibVLC/3.0.20",
+        },
+        body: categoriesForm.toString(),
+        timeoutMs: 20000,
+      });
+    } catch (e: unknown) {
+      const { message, causeCode } = describeFetchError(e);
+      console.error("XTREAM_CATEGORIES_FETCH_ERROR", requestId, { apiUrl, message, causeCode, raw: e });
+      return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 502, headers: NO_STORE_HEADERS });
+    }
 
     if (!categoriesRes.ok) {
       return NextResponse.json(
@@ -159,7 +206,7 @@ export async function POST(req: Request) {
               ? "Xtream endpoint not found (HTTP 404). This server may not expose player_api.php, or the URL is wrong."
               : `Xtream server error (HTTP ${categoriesRes.status}). Check URL and credentials.`,
         },
-        { status: 502, headers: NO_STORE_HEADERS }
+        { status: 502, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -187,20 +234,27 @@ export async function POST(req: Request) {
         category_id: categoryId,
       });
 
-      const streamsRes = await fetchWithTimeout(apiUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "User-Agent": "IPTVChecker/1.0",
-        },
-        body: streamsForm.toString(),
-        timeoutMs: 25000,
-      });
+      let streamsRes: Response;
+      try {
+        streamsRes = await fetchWithTimeout(apiUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "VLC/3.0.20 LibVLC/3.0.20",
+          },
+          body: streamsForm.toString(),
+          timeoutMs: 25000,
+        });
+      } catch (e: unknown) {
+        const { message, causeCode } = describeFetchError(e);
+        console.error("XTREAM_STREAMS_FETCH_ERROR", requestId, { apiUrl, message, causeCode, raw: e });
+        return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 502, headers: NO_STORE_HEADERS });
+      }
 
       if (!streamsRes.ok) {
         return NextResponse.json(
           { requestId, ok: false, error: `Failed to load channels (HTTP ${streamsRes.status}).` },
-          { status: 502, headers: NO_STORE_HEADERS }
+          { status: 502, headers: NO_STORE_HEADERS },
         );
       }
 
@@ -230,15 +284,11 @@ export async function POST(req: Request) {
         categories,
         channels,
       },
-      { headers: NO_STORE_HEADERS }
+      { headers: NO_STORE_HEADERS },
     );
   } catch (e: unknown) {
-    const msg =
-      typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError"
-        ? "Request timed out. Try again."
-        : e instanceof Error
-          ? e.message
-          : "Unknown error.";
-    return NextResponse.json({ requestId, ok: false, error: msg }, { status: 500, headers: NO_STORE_HEADERS });
+    const { message, causeCode } = describeFetchError(e);
+    console.error("XTREAM_PLAYLIST_ROUTE_ERROR", requestId, { message, causeCode, raw: e });
+    return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
