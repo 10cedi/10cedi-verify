@@ -166,6 +166,7 @@ export function BulkResults({
   onStatus,
   onExpiry,
   onSort,
+  onOpen,
 }: {
   all: BulkRowResult[];
   shown: BulkRowResult[];
@@ -177,6 +178,7 @@ export function BulkResults({
   onStatus: (s: StatusFilter) => void;
   onExpiry: (e: ExpiryFilter) => void;
   onSort: (s: SortState) => void;
+  onOpen: (row: BulkRowResult) => void;
 }) {
   const count = { working: 0, failed: 0, pending: 0 };
   for (const r of all) count[rowStatus(r.result)]++;
@@ -291,10 +293,24 @@ export function BulkResults({
               const s = rowStatus(r.result);
               const login = stalker ? { main: r.input, sub: "" } : loginParts(r.input);
               const cell = (v?: string) => (v && v !== "N/A" ? v : "-");
+              const canOpen = s === "working" && !busy;
               return (
-                <tr key={`${r.lineNumber ?? i}-${r.input}`}>
+                <tr
+                  key={`${r.lineNumber ?? i}-${r.input}`}
+                  className={canOpen ? "canOpen" : undefined}
+                  // The button's click lands here too. Selecting text in a row should not open it.
+                  onClick={canOpen ? () => window.getSelection()?.isCollapsed !== false && onOpen(r) : undefined}
+                >
                   <td>
-                    <div className="cMain">{login.main}</div>
+                    <div className="cMain">
+                      {canOpen ? (
+                        <button type="button" aria-label={`Open ${[login.main, login.sub].filter(Boolean).join(", ")} in the single tester`}>
+                          {login.main}
+                        </button>
+                      ) : (
+                        login.main
+                      )}
+                    </div>
                     <div className="cSub muted">{login.sub}</div>
                   </td>
                   <td>
