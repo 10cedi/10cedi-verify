@@ -1,18 +1,15 @@
 {
-  "name": "zone-new-checker",
+  "name": "cedicheck",
   "version": "3.1.2",
   "description": "Professional IPTV credential validator with smart Base64 decoding",
   "private": true,
-  "author": "kidpoleon <kidpoleon@proton.me>",
+  "author": "10cedi",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kidpoleon/zone-new-checker.git"
+    "url": "https://github.com/10cedi/10cedi-verify.git"
   },
-  "bugs": {
-    "url": "https://github.com/kidpoleon/zone-new-checker/issues"
-  },
-  "homepage": "https://github.com/kidpoleon/zone-new-checker#readme",
+  "homepage": "https://github.com/10cedi/10cedi-verify#readme",
   "keywords": [
     "iptv",
     "xtream-codes",

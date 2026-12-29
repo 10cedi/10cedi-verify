@@ -1959,36 +1959,13 @@ export default function HomePage() {
 
   return (
     <main className="container">
-      <div className="brandHeader">
-        <div className="brandBar">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="brandImg brandImgDesktop"
-            src="https://i.ibb.co/0p8g1MYC/Zone-NEW-ICON-1000-x-320-px.png"
-            alt="ZONE NEW"
-            width={1000}
-            height={320}
-            decoding="async"
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="brandImg brandImgMobile"
-            src="https://i.ibb.co/5hqtGGDW/Zone-NEW-ICON-1024-x-1024-px.png"
-            alt="ZONE NEW"
-            width={1024}
-            height={1024}
-            decoding="async"
-          />
-        </div>
-      </div>
-
       <div className="header">
         <div>
-          <div className="title">ZONE NEW CHECKER</div>
+          <div className="title">CediCheck</div>
           <div className="subtitle">
             {mode === "base64" 
               ? "Decode Base64 strings and open paste.sh links. All processing happens in your browser."
-              : <>Built for <a href="https://www.reddit.com/r/IPTV_ZONENEW/" target="_blank" rel="noreferrer">r/IPTV_ZONENEW</a>. Validate Xtream or Stalker (MAC). Stored only in your browser.</>
+              : "Validate Xtream or Stalker (MAC). Stored only in your browser."
             }
           </div>
         </div>
@@ -3011,17 +2988,8 @@ export default function HomePage() {
             Resources
           </a>
           <span className="small">|</span>
-          <a className="footerLink" href="https://github.com/kidpoleon/zone-new-checker" target="_blank" rel="noreferrer">
+          <a className="footerLink" href="https://github.com/10cedi/10cedi-verify" target="_blank" rel="noreferrer">
             GitHub
-          </a>
-          <span className="small">|</span>
-          <a
-            className="footerLink"
-            href="https://tally.so/r/NpXOKb"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            Feedback
           </a>
         </div>
       </div>

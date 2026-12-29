@@ -1,4 +1,4 @@
-# 🤝 Contributing to Zone New Checker
+# 🤝 Contributing to CediCheck
 
 Thank you for your interest in contributing! This document provides guidelines for contributing to the project.
 
@@ -19,8 +19,8 @@ Thank you for your interest in contributing! This document provides guidelines f
 1. **Fork the repository** on GitHub
 2. **Clone your fork** locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/zone-new-checker.git
-   cd zone-new-checker
+   git clone https://github.com/YOUR_USERNAME/10cedi-verify.git
+   cd 10cedi-verify
    ```
 3. **Create a feature branch**:
    ```bash
@@ -248,4 +248,4 @@ Contributors will be:
 - Mentioned in release notes for significant contributions
 - Given credit in commit messages (Co-authored-by)
 
-Thank you for making Zone New Checker better! 🎉
+Thank you for making CediCheck better! 🎉

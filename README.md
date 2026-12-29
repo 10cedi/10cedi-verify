@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🔐 Zone New Checker v3.1
+# 🔐 CediCheck
 
 **Professional IPTV Credential Validator with Smart Base64 Decoding**
 
-[![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.1.2-blue.svg)](./CHANGELOG.md)
 [![Next.js](https://img.shields.io/badge/Next.js-14.2-000000?logo=next.js)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?logo=typescript)](https://www.typescriptlang.org)
@@ -32,7 +32,7 @@
 
 ## 🎯 Overview
 
-Zone New Checker is a professional-grade IPTV credential validation tool with advanced Base64 decoding capabilities and Reddit integration. Built with Next.js and React, it provides a secure, performant interface for validating Xtream Codes and Stalker/MAG portal credentials.
+CediCheck is a professional-grade IPTV credential validation tool with advanced Base64 decoding capabilities and Reddit integration. Built with Next.js and React, it provides a secure, performant interface for validating Xtream Codes and Stalker/MAG portal credentials.
 
 ### What It Does
 
@@ -93,8 +93,8 @@ Zone New Checker is a professional-grade IPTV credential validation tool with ad
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/kidpoleon/zone-new-checker.git
-cd zone-new-checker
+git clone https://github.com/10cedi/10cedi-verify.git
+cd 10cedi-verify
 
 # 2. Install dependencies
 npm install
@@ -273,7 +273,7 @@ X-ZoneNew-Client: 1
 ## 📁 Project Structure
 
 ```
-zone-new-checker/
+10cedi-verify/
 ├── app/                          # Next.js App Router
 │   ├── api/                      # API Routes
 │   │   ├── check/               # Credential validation
@@ -392,7 +392,7 @@ We welcome contributions! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for gu
 
 <div align="center">
 
-**[⬆ Back to Top](#zone-new-checker-v30)**
+**[⬆ Back to Top](#-cedicheck)**
 
 Built with ❤️ using Next.js, React & TypeScript
 
