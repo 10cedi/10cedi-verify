@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Copy**: Copies a table for Excel or Google Sheets instead of JSON
 - **Expired logins**: A login whose expiry date has passed now counts as failed
 - **Human check**: Drawn again whenever it is needed or the color mode changes, and its one-time token is sent only once
+- **Fixed**: Xtream logins the server rejects, or marks as banned, disabled or expired, no longer show as working
 - **Fixed**: Paste in Base64 encode mode ran before the text arrived
 
 ### Rebrand

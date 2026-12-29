@@ -57,6 +57,26 @@ function formatExpiry(exp: unknown): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+/**
+ * Servers often answer a bad login with HTTP 200, and say so only in `auth` and `status`.
+ * A server that leaves these fields out is taken at its word, as before.
+ */
+function rejectionReason(userInfo: JsonRecord, expiryDate: string): string {
+  const auth = String(userInfo["auth"] ?? "").trim().toLowerCase();
+  if (auth === "0" || auth === "false") return "Wrong username or password.";
+
+  switch (String(userInfo["status"] ?? "").trim().toLowerCase()) {
+    case "banned":
+      return "This account is banned.";
+    case "disabled":
+      return "This account is disabled.";
+    case "expired":
+      return expiryDate === "No Expiry" ? "This account has expired." : `This account expired on ${expiryDate}.`;
+    default:
+      return "";
+  }
+}
+
 async function readJsonBody(req: Request): Promise<JsonRecord> {
   try {
     const body = await req.json();
@@ -317,6 +337,15 @@ export async function POST(req: Request) {
     }
 
     const expiryDate = formatExpiry(userInfo["exp_date"]);
+
+    const rejected = rejectionReason(userInfo, expiryDate);
+    if (rejected) {
+      return NextResponse.json(
+        { requestId, ok: false, error: rejected },
+        { status: 401, headers: NO_STORE_HEADERS },
+      );
+    }
+
     const maxConnections = String(userInfo["max_connections"] ?? "N/A");
     const activeConnections = String(userInfo["active_cons"] ?? "N/A");
 
