@@ -389,6 +389,8 @@ We welcome contributions! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for gu
 
 [MIT License](./LICENSE) © kidpoleon <kidpoleon@proton.me>
 
+CediCheck is based on [zone-new-checker](https://github.com/kidpoleon/zone-new-checker) by kidpoleon, with changes by 10cedi.
+
 ---
 
 <div align="center">
