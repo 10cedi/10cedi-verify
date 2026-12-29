@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Rebrand
+
+- **Renamed to CediCheck**: New name in the page title, heading, docs and package metadata
+- **Removed old branding**: Zone New logo banner and icon replaced with a simple built-in icon
+- **Links**: GitHub links now point to 10cedi/10cedi-verify; the Feedback link is removed
+
 ### Added
 
 **Base64 Encode/Decode Toggle:**

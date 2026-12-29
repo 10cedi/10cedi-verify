@@ -592,48 +592,6 @@ input:focus, textarea:focus {
   margin-bottom: 12px;
 }
 
-.brandHeader {
-  width: 100%;
-  margin: 0 0 18px;
-  padding: 0;
-}
-
-.brandBar {
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: rgba(255,255,255,0.03);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 12px;
-  min-height: 164px;
-}
-
-.brandImg {
-  width: 100%;
-  height: auto;
-  max-height: 140px;
-  object-fit: contain;
-}
-
-.brandImgDesktop {
-  display: none;
-}
-
-.brandImgMobile {
-  display: block;
-  max-width: 200px;
-}
-
-@media (min-width: 720px) {
-  .brandImgDesktop {
-    display: block;
-  }
-  .brandImgMobile {
-    display: none;
-  }
-}
-
 .playlistTitle {
   font-size: 13px;
   font-weight: 650;

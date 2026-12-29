@@ -1,5 +1,5 @@
 services:
-  zone-new-checker:
+  cedicheck:
     build:
       context: .
       dockerfile: Dockerfile
