@@ -242,10 +242,6 @@ pre {
     gap: 12px 24px;
   }
 
-  .split[data-view="bulk"] .intro .eyebrow {
-    width: 100%;
-  }
-
   .split[data-view="bulk"] .lines {
     height: 180px;
   }
@@ -285,12 +281,6 @@ pre {
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-.pageTitle {
-  font: 500 clamp(40px, 4.6vw, 60px) / 1.02 var(--sans);
-  letter-spacing: -0.045em;
-  text-wrap: balance;
 }
 
 .foot {

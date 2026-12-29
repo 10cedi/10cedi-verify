@@ -72,8 +72,7 @@ export default function VerifyClient() {
         <ThemeButton />
       </header>
       <main className="verifyPage">
-        <p className="eyebrow">Human check</p>
-        <h1 className="pageTitle">Are you a person?</h1>
+        <h1 className="eyebrow">Human check</h1>
         <p className="muted">This protects the checker from abuse. You will be asked again after 5 minutes.</p>
 
         {siteKey ? (

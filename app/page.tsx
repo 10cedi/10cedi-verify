@@ -1695,17 +1695,6 @@ export default function HomePage() {
   const summary = stalker ? stalkerBulkSummary : xtreamBulkSummary;
 
   const eyebrow = mode === "base64" ? "Base64" : `${stalker ? "Stalker" : "Xtream"} ${single ? "login" : "bulk"}`;
-  const title =
-    mode === "base64"
-      ? base64Operation === "decode"
-        ? "Decode a Base64 link"
-        : "Encode a paste.sh link"
-      : single
-        ? stalker
-          ? "Check a MAC address"
-          : "Check an IPTV login"
-        : "Check many logins";
-
   const actions = (
     <div className="pair">
       <button type="button" className="btn" onClick={copyResults} disabled={!canCopy}>
@@ -1749,8 +1738,7 @@ export default function HomePage() {
       <main className="split" data-view={mode === "base64" ? "base64" : runMode}>
         <div className="formSide">
           <div className="intro">
-            <p className="eyebrow">{eyebrow}</p>
-            <h2 className="pageTitle">{title}</h2>
+            <h2 className="eyebrow">{eyebrow}</h2>
             {mode === "base64" ? (
               <div className="toggle" role="group" aria-label="Decode or encode">
                 <button type="button" className="btn" aria-pressed={base64Operation === "decode"} onClick={() => switchBase64("decode")}>
