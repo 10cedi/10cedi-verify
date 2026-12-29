@@ -955,6 +955,10 @@ textarea[data-state="valid"] {
   font-size: 14px;
 }
 
+.channel .iconBtn + .iconBtn {
+  margin-left: -12px;
+}
+
 /* Human check page */
 
 .verifyPage {

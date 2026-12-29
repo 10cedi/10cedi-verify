@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Play channels
+
+- **Play button**: Opens an Xtream channel in VLC on iPad and iPhone, or in IINA on Mac
+
 ### Redesign
 
 - **New look**: Form on the left, results on the right, Geist fonts, dark, light and auto color modes, TV logo with the cedi sign
