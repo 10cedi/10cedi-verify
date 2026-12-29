@@ -69,7 +69,8 @@ CediCheck is a professional-grade IPTV credential validation tool with advanced 
 - **Concurrency-limited runner** (prevents portal overload)
 - **Real-time progress tracking**
 - **Abort support** - stop anytime with AbortController
-- **Copy results** to clipboard
+- **Filter and sort** by status and expiry
+- **Copy results** as a table for Excel or Google Sheets
 
 ### 🔐 Security Features
 
@@ -386,7 +387,9 @@ We welcome contributions! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for gu
 
 ## 📜 License
 
-[MIT License](./LICENSE) © kidpoleon <kidpoleon@proton.me>
+[MIT License](./LICENSE) © kidpoleon
+
+CediCheck is based on [zone-new-checker](https://github.com/kidpoleon/zone-new-checker) by kidpoleon, with changes by 10cedi.
 
 ---
 

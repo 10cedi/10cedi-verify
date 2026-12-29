@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Redesign
+
+- **New look**: Form on the left, results on the right, Geist fonts, dark, light and auto color modes, TV logo with the cedi sign
+- **iPad layouts**: Side by side when sideways; upright, bulk puts the form above a full-width table
+- **Single result**: Days left as the main number, a working or failed marker, connections shown as a bar
+- **Bulk**: Filter by status and expiry, sort menu on phones, passwords no longer shown in the table
+- **Copy**: Copies a table for Excel or Google Sheets instead of JSON
+- **Expired logins**: A login whose expiry date has passed now counts as failed
+- **Human check**: Drawn again whenever it is needed or the color mode changes, and its one-time token is sent only once
+- **Fixed**: Xtream logins the server rejects, or marks as banned, disabled or expired, no longer show as working
+- **Fixed**: Paste in Base64 encode mode ran before the text arrived
+
 ### Rebrand
 
 - **Renamed to CediCheck**: New name in the page title, heading, docs and package metadata

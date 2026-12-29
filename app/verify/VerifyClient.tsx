@@ -1,17 +1,9 @@
 "use client";
 
-import Script from "next/script";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-
-declare global {
-  interface Window {
-    onTurnstileSuccess?: (token: string) => void;
-    onTurnstileError?: () => void;
-    onTurnstileExpired?: () => void;
-    onTurnstileTimeout?: () => void;
-  }
-}
+import { Logo, ThemeButton } from "@/components/Brand";
+import Turnstile from "@/components/Turnstile";
 
 export default function VerifyClient() {
   const router = useRouter();
@@ -35,28 +27,10 @@ export default function VerifyClient() {
     }
   }, [siteKey, router, returnTo]);
 
-  useEffect(() => {
-    window.onTurnstileSuccess = (t: string) => {
-      setToken(String(t || ""));
-    };
-    window.onTurnstileError = () => {
-      setError("Verification failed to load. Please refresh and try again.");
-      setToken("");
-    };
-    window.onTurnstileExpired = () => {
-      setError("Verification expired. Please try again.");
-      setToken("");
-    };
-    window.onTurnstileTimeout = () => {
-      setError("Verification timed out. Please try again.");
-      setToken("");
-    };
-    return () => {
-      delete window.onTurnstileSuccess;
-      delete window.onTurnstileError;
-      delete window.onTurnstileExpired;
-      delete window.onTurnstileTimeout;
-    };
+  const [attempt, setAttempt] = useState(0);
+  const rejectToken = useCallback((message: string) => {
+    setError(message);
+    setToken("");
   }, []);
 
   useEffect(() => {
@@ -78,6 +52,7 @@ export default function VerifyClient() {
           throw new Error(typeof obj["error"] === "string" ? String(obj["error"]) : "Verification failed.");
         }
 
+        setToken("");
         router.replace(returnTo);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "Unknown error.");
@@ -89,46 +64,45 @@ export default function VerifyClient() {
   }, [token, busy, router, returnTo]);
 
   return (
-    <main className="container">
-      <div className="verifyShell">
-        <div className="verifyBox">
-          <div className="panel">
-            <div className="header" style={{ marginBottom: 10 }}>
-              <div>
-                <div className="title">Human verification</div>
-                <div className="subtitle">This protects the checker from abuse. You will be asked again after 5 minutes.</div>
-              </div>
-              <button type="button" className="btn" onClick={() => router.replace(returnTo)} disabled={busy}>
-                Back
-              </button>
-            </div>
-
-            <div className="notice" style={{ marginBottom: 12 }}>
-              If you are blocked by your browser extensions, try disabling them for this site or open a fresh tab.
-            </div>
-
-            {!siteKey ? (
-              <div className="verifyError">Server not configured.</div>
-            ) : (
-              <>
-                <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
-                <div
-                  className="cf-turnstile"
-                  data-sitekey={siteKey}
-                  data-theme="dark"
-                  data-callback="onTurnstileSuccess"
-                  data-error-callback="onTurnstileError"
-                  data-expired-callback="onTurnstileExpired"
-                  data-timeout-callback="onTurnstileTimeout"
-                />
-              </>
-            )}
-
-            {busy ? <div className="subtitle" style={{ marginTop: 10 }}>Verifying…</div> : null}
-            {error ? <div className="verifyError">{error}</div> : null}
-          </div>
+    <div className="page">
+      <header className="top">
+        <div className="brand">
+          <Logo />
         </div>
-      </div>
-    </main>
+        <ThemeButton />
+      </header>
+      <main className="verifyPage">
+        <h1 className="eyebrow">Human check</h1>
+        <p className="muted">This protects the checker from abuse. You will be asked again after 5 minutes.</p>
+
+        {siteKey ? (
+          <Turnstile key={attempt} siteKey={siteKey} onToken={setToken} onError={rejectToken} />
+        ) : (
+          <p className="fieldError">Server not configured.</p>
+        )}
+
+        {busy ? <p className="muted" role="status">Verifying…</p> : null}
+        {error ? <p className="fieldError" role="alert">{error}</p> : null}
+
+        <div className="toggle">
+          {error ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setError("");
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          ) : null}
+          <button type="button" className="btn" onClick={() => router.replace(returnTo)} disabled={busy}>
+            Back
+          </button>
+        </div>
+        <p className="muted">If nothing appears, turn off your content blocker for this site or open a new tab.</p>
+      </main>
+    </div>
   );
 }
