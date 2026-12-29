@@ -1,6 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { detectPlayer, type Player } from "@/lib/player";
 
 export type Group = { id: string; name: string };
 export type Channel = { id: string; name: string; logo?: string };
@@ -33,7 +34,7 @@ function ChannelList({ items, render }: { items: Channel[]; render: (c: Channel)
     setScrollTop(0);
   }, [items]);
 
-  const cols = size.w >= 560 ? 2 : 1;
+  const cols = size.w >= 720 ? 2 : 1;
   const start = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
   const end = start + Math.ceil(size.h / ROW) + OVERSCAN * 2;
   const total = Math.ceil(items.length / cols) * ROW;
@@ -71,9 +72,11 @@ export default function ChannelBrowser({
   const [groupSearch, setGroupSearch] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("name:asc");
+  const [player, setPlayer] = useState<Player | null>(null);
   const plural = word === "category" ? "categories" : "genres";
 
   useEffect(() => setSearch(""), [groupId]);
+  useEffect(() => setPlayer(detectPlayer()), []);
 
   const groupQuery = useDeferredValue(groupSearch.trim().toLowerCase());
   const shownGroups = useMemo(() => groups.filter((g) => g.name.toLowerCase().includes(groupQuery)), [groups, groupQuery]);
@@ -144,6 +147,13 @@ export default function ChannelBrowser({
                       {ch.name}
                     </span>
                     <span className="muted channelId">{ch.id}</span>
+                    {streamUrl && player ? (
+                      <a className="iconBtn" href={player.link(streamUrl(ch.id))} title={`Play in ${player.name}`} aria-label={`Play ${ch.name} in ${player.name}`}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M7 4.5v15l12-7.5z" />
+                        </svg>
+                      </a>
+                    ) : null}
                     {streamUrl && onCopy ? (
                       <button type="button" className="iconBtn" title="Copy stream link" aria-label={`Copy stream link for ${ch.name}`} onClick={() => onCopy(streamUrl(ch.id))}>
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
