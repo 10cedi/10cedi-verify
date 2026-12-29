@@ -793,6 +793,30 @@ textarea[data-state="valid"] {
   overflow-wrap: anywhere;
 }
 
+.bulk .canOpen {
+  cursor: pointer;
+}
+
+.bulk .cMain button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .bulk .canOpen:hover {
+    background: var(--track);
+  }
+}
+
 .bulk td .muted {
   font-size: 13px;
 }

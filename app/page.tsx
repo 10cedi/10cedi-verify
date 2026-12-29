@@ -87,6 +87,8 @@ export default function HomePage() {
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   // What the results belong to, so Copy stays right after the form is edited.
   const [checkedLogin, setCheckedLogin] = useState({ input: "", portalUrl: "" });
+  // Kept apart from the single check, which can run while bulk results are still there.
+  const [bulkRun, setBulkRun] = useState<{ checkedAt: number | null; portalUrl: string }>({ checkedAt: null, portalUrl: "" });
 
   // Field messages wait until the person has pressed Check once, or typed something wrong.
   const [submitted, setSubmitted] = useState(false);
@@ -358,6 +360,12 @@ export default function HomePage() {
       if (typeof cl["input"] === "string" && typeof cl["portalUrl"] === "string") {
         setCheckedLogin({ input: cl["input"], portalUrl: cl["portalUrl"] });
       }
+      // Results saved before bulkRun existed kept these two with the single check.
+      const run = typeof p["bulkRun"] === "object" && p["bulkRun"] !== null ? asObj(p["bulkRun"]) : { checkedAt: p["checkedAt"], portalUrl: cl["portalUrl"] };
+      setBulkRun({
+        checkedAt: typeof run["checkedAt"] === "number" ? run["checkedAt"] : null,
+        portalUrl: typeof run["portalUrl"] === "string" ? run["portalUrl"] : "",
+      });
 
       const br = p["bulkResults"];
       if (Array.isArray(br)) {
@@ -441,13 +449,14 @@ export default function HomePage() {
       bulkResults,
       checkedAt,
       checkedLogin,
+      bulkRun,
     };
     try {
       localStorage.setItem(LS_KEY_V2, JSON.stringify(payload));
     } catch {
       // storage may be blocked
     }
-  }, [mode, runMode, xtreamSingle, stalkerSingle, xtreamBulk, stalkerBulk, singleResult, bulkResults, checkedAt, checkedLogin]);
+  }, [mode, runMode, xtreamSingle, stalkerSingle, xtreamBulk, stalkerBulk, singleResult, bulkResults, checkedAt, checkedLogin, bulkRun]);
 
   // Base64 decode functions - intelligent extraction and decoding
   // paste.sh URLs always start with "aHR0cHM6Ly9wYXN0ZS5z" (https://paste.s)
@@ -1223,7 +1232,6 @@ export default function HomePage() {
     setError("");
     setFailure(null);
     setSingleResult(emptyResult());
-    setBulkResults([]);
 
     setPlaylistBusy(false);
     resetPlaylistState();
@@ -1448,7 +1456,7 @@ export default function HomePage() {
         });
       } else {
         const url = normalizeStalkerUrl(stalkerBulk.url);
-        setCheckedLogin({ input: "", portalUrl: url });
+        setBulkRun({ checkedAt: null, portalUrl: url });
         const rawLines = (stalkerBulk.macs || "").split(/\r?\n/);
         const parsed: { lineNumber: number; raw: string; mac: string; rowIndex: number }[] = [];
         const outRows: BulkRowResult[] = [];
@@ -1606,9 +1614,19 @@ export default function HomePage() {
         setError(errMsg(e));
       }
     } finally {
-      setCheckedAt(Date.now());
+      setBulkRun((prev) => ({ ...prev, checkedAt: Date.now() }));
       setBusy(false);
     }
+  }
+
+  /** Fills the single form with a login from the bulk table. The bulk results stay where they are. */
+  function openInSingle(row: BulkRowResult) {
+    if (stalker) setStalkerSingle({ url: bulkRun.portalUrl, mac: row.input });
+    else setXtreamSingle(parseXtreamFromUrlLine(row.input));
+    setFailure(null);
+    setSingleResult(emptyResult());
+    setRunMode("single");
+    window.scrollTo(0, 0);
   }
 
   function resetAll() {
@@ -1616,6 +1634,7 @@ export default function HomePage() {
       setError("");
       setFailure(null);
       setCheckedAt(null);
+      setBulkRun({ checkedAt: null, portalUrl: "" });
       setSubmitted(false);
       setStatusFilter("all");
       setExpiryFilter("any");
@@ -1656,7 +1675,7 @@ export default function HomePage() {
       : { ...emptyResult(), error: failure?.reason, ...(stalker ? { portalIp: "" } : {}) };
     const rows = single ? [{ input: checkedLogin.input, result }] : shownRows;
     try {
-      await copyRows(rows, checkedLogin.portalUrl);
+      await copyRows(rows, single ? checkedLogin.portalUrl : bulkRun.portalUrl);
       showToast(single ? "Copied" : `Copied ${rows.length} ${rows.length === 1 ? "login" : "logins"}`, "success");
     } catch {
       showToast("Your browser blocked copying", "error");
@@ -2091,13 +2110,14 @@ export default function HomePage() {
               all={bulkResults}
               shown={shownRows}
               busy={busy}
-              checkedAt={checkedAt}
+              checkedAt={bulkRun.checkedAt}
               status={statusFilter}
               expiry={expiryFilter}
               sort={bulkSort}
               onStatus={setStatusFilter}
               onExpiry={setExpiryFilter}
               onSort={setBulkSort}
+              onOpen={openInSingle}
             />
           ) : (
             <EmptyState text="Paste your logins and press Check all." />

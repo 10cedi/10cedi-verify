@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Bulk to single
+
+- **Open a working login**: Clicking a working row in the bulk results fills in the single form
+- **Bulk results stay**: Checking a single login no longer clears them
+
 ### Play channels
 
 - **Play button**: Opens an Xtream channel in VLC on iPad and iPhone, or in IINA on Mac
