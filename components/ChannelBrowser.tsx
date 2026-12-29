@@ -34,7 +34,7 @@ function ChannelList({ items, render }: { items: Channel[]; render: (c: Channel)
     setScrollTop(0);
   }, [items]);
 
-  const cols = size.w >= 560 ? 2 : 1;
+  const cols = size.w >= 720 ? 2 : 1;
   const start = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
   const end = start + Math.ceil(size.h / ROW) + OVERSCAN * 2;
   const total = Math.ceil(items.length / cols) * ROW;
