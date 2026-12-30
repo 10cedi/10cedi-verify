@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchWithTimeout, safeJson } from "@/lib/http";
+import { describeFetchError, fetchWithTimeout, safeJson } from "@/lib/http";
 import { safeLogDetails } from "@/lib/log";
 import { normalizeUrl, parsePortFromOrigin } from "@/lib/validation";
 import {
@@ -135,57 +135,6 @@ function parseXtreamFromUrl(
   }
 }
 
-/**
- * Extracts a structured, human-readable reason from a fetch() TypeError.
- * Node/undici throws `TypeError: fetch failed` for ALL network-level
- * failures (DNS, connection refused, reset, timeout, TLS errors, etc.)
- * and stashes the real diagnostic on `error.cause`, NOT `error.message`.
- * See: https://github.com/vercel/next.js/issues/49896
- */
-function describeFetchError(e: unknown): { message: string; causeCode?: string } {
-  const isAbort =
-    typeof e === "object" &&
-    e !== null &&
-    "name" in e &&
-    (e as { name?: unknown }).name === "AbortError";
-
-  if (isAbort) {
-    return { message: "Request timed out. Try again." };
-  }
-
-  const cause =
-    typeof e === "object" && e !== null && "cause" in e
-      ? (e as { cause?: unknown }).cause
-      : undefined;
-
-  const causeCode =
-    typeof cause === "object" && cause !== null && "code" in cause
-      ? String((cause as { code?: unknown }).code)
-      : undefined;
-
-  if (causeCode) {
-    return {
-      message: `Network error contacting Xtream server (${causeCode}).`,
-      causeCode,
-    };
-  }
-
-  const causeMessage =
-    cause instanceof Error
-      ? cause.message
-      : typeof cause === "string"
-      ? cause
-      : undefined;
-
-  if (causeMessage) {
-    return { message: `Network error contacting Xtream server: ${causeMessage}` };
-  }
-
-  return {
-    message: e instanceof Error ? e.message : "Unknown error.",
-  };
-}
-
 export async function POST(req: Request) {
   const requestId = crypto.randomUUID();
 
@@ -276,11 +225,11 @@ export async function POST(req: Request) {
         timeoutMs: 20000,
       });
     } catch (e: unknown) {
-      const { message, causeCode } = describeFetchError(e);
+      const { message, causeCode, status } = describeFetchError(e);
       console.error("XTREAM_FETCH_ERROR", requestId, safeLogDetails(e, baseUrl));
       return NextResponse.json(
         { requestId, ok: false, error: message, causeCode },
-        { status: 502, headers: NO_STORE_HEADERS },
+        { status: status ?? 502, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -333,7 +282,8 @@ export async function POST(req: Request) {
     const rejected = rejectionReason(userInfo, expiryDate);
     if (rejected) {
       return NextResponse.json(
-        { requestId, ok: false, error: rejected },
+        // The date goes along so a list of results can still show when an expired login ran out.
+        { requestId, ok: false, error: rejected, ...(expiryDate === "No Expiry" ? {} : { expiryDate }) },
         { status: 401, headers: NO_STORE_HEADERS },
       );
     }
@@ -364,11 +314,11 @@ export async function POST(req: Request) {
       { headers: NO_STORE_HEADERS },
     );
   } catch (e: unknown) {
-    const { message, causeCode } = describeFetchError(e);
+    const { message, causeCode, status } = describeFetchError(e);
     console.error("XTREAM_ROUTE_ERROR", requestId, safeLogDetails(e));
     return NextResponse.json(
       { requestId, ok: false, error: message, causeCode },
-      { status: 500, headers: NO_STORE_HEADERS },
+      { status: status ?? 500, headers: NO_STORE_HEADERS },
     );
   }
 }

@@ -205,28 +205,15 @@ pre {
 
 /* An upright iPad is wide enough for one login beside its result. */
 @media (min-width: 720px) {
-  .split:not([data-view="bulk"]):not([data-view="import"]) {
+  .split:not([data-view="bulk"]) {
     grid-template-columns: minmax(270px, 1fr) minmax(0, 1.7fr);
     grid-template-rows: auto;
   }
 
-  .split:not([data-view="bulk"]):not([data-view="import"]) .resultSide {
+  .split:not([data-view="bulk"]) .resultSide {
     border-top: 0;
     border-left: 1px solid var(--line);
   }
-}
-
-/* Bulk import is a single full-width column; it has no result side. */
-.split[data-view="import"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.split[data-view="import"] .resultSide {
-  display: none;
-}
-
-.split[data-view="import"] .lines {
-  height: 160px;
 }
 
 /* The bulk table needs the full width there, so the form goes on top in two columns. */
@@ -544,6 +531,39 @@ textarea[data-state="valid"] {
   flex: 1 1 180px;
 }
 
+/* Lines of a pasted list that were left out, folded away until asked for. */
+.skipped {
+  font-size: 14px;
+}
+
+.skipped summary {
+  min-height: 32px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.skipped ul {
+  max-height: 220px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skipped li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.batchList {
+  max-height: 12rem;
+}
+
 .verify {
   display: flex;
   flex-direction: column;
@@ -856,8 +876,16 @@ textarea[data-state="valid"] {
   height: 8px;
 }
 
+.bulk .blockOnly {
+  display: none;
+}
+
 /* Too narrow for columns: each login becomes a short block. */
 @container (max-width: 619px) {
+  .bulk .blockOnly {
+    display: block;
+  }
+
   .phoneSort {
     display: inline-flex !important;
   }
@@ -1089,10 +1117,18 @@ textarea[data-state="valid"] {
     margin-left: auto;
   }
 
+  /* Four tabs need 378px. Closer together and a size smaller, they fit a 375px phone, and on anything
+     narrower the row slides sideways by itself, so the page never does. */
   .tabs {
     order: 2;
     width: 100%;
-    gap: 20px;
+    gap: 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs button {
+    font-size: 13px;
   }
 }
 

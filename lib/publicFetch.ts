@@ -75,6 +75,49 @@ export function isPrivateAddress(address: string): boolean {
   return false;
 }
 
+/** Thrown when a login check is pointed at this server's own network instead of the internet. */
+export class PrivateAddressError extends Error {
+  constructor() {
+    super("That address is on a private network, so it was not checked.");
+    this.name = "PrivateAddressError";
+  }
+}
+
+/**
+ * Host names that may be checked although they are private, separated by commas. Empty on the live site.
+ * The browser tests name their fake server here, and someone running their own copy can name a server at home.
+ */
+function allowedPrivateHosts(): string[] {
+  return (process.env.CHECK_ALLOW_PRIVATE_HOSTS || "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Refuses a host that is on a private network. A name that cannot be found is let through,
+ * so the request itself fails and says so in the usual words.
+ */
+export async function assertPublicHost(hostname: string): Promise<void> {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host && allowedPrivateHosts().includes(host)) return;
+  if (!host || host === "localhost" || host.endsWith(".localhost")) throw new PrivateAddressError();
+
+  const literal = isIP(host);
+  let found: { address: string }[];
+  if (literal) {
+    found = [{ address: host }];
+  } else {
+    try {
+      found = await lookup(host, { all: true });
+    } catch {
+      return;
+    }
+  }
+  // One private answer is enough to refuse, as for images.
+  if (found.some((a) => isPrivateAddress(a.address))) throw new PrivateAddressError();
+}
+
 async function resolvePublicAddress(hostname: string): Promise<{ address: string; family: number }> {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (!host || host === "localhost" || host.endsWith(".localhost")) throw new PublicFetchError("Blocked host.", 400);

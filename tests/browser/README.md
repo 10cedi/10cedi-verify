@@ -9,15 +9,16 @@ pip install playwright && playwright install chromium   # once
 tests/browser/run.sh
 ```
 
-The script builds the site twice (human check off, and on), starts everything, runs every group and prints `PASS` or `FAIL` for each test, then a total. It takes about two minutes. `SKIP_BUILD=1` reuses the last builds. `CHROME=/path/to/chrome` uses that browser.
+The script builds the site twice (human check off, and on), starts everything, runs every group and prints `PASS` or `FAIL` for each test, then a total. It takes about four minutes. `SKIP_BUILD=1` reuses the last builds. `CHROME=/path/to/chrome` uses that browser.
 
 ## What is here
 
 | File | What it is |
 |------|------------|
 | `test_basics.py` | Everyday paths: single and bulk checks, channels, Base64, colour modes, Save to Mac, the human check |
+| `test_import.py` | The Bulk import tab: reading a pasted list, checking all of it in one go, keeping it |
 | `test_edges.py` | Awkward paths: paste a login, the logo loader under attack, `/verify`, browser protections, bot blocking |
-| `mock-basic.js`, `mock-edge.js` | Fake IPTV servers on port 4001, one for each test file |
+| `mock-basic.js`, `mock-edge.js` | Fake IPTV servers on port 4001. `mock-basic.js` also answers on 4002, so a list can hold two portals |
 | `stub-cloudflare.js` | Loaded into the test servers only. Answers for Cloudflare, and makes `pub.test` act as a public website |
 | `run.sh` | Builds, starts the servers, runs the groups side by side |
 

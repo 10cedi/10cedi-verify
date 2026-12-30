@@ -22,10 +22,11 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 fi
 
 # stub-cloudflare.js stands in for Cloudflare's answer and for a public website. It is loaded into the test servers only.
+# Login checks refuse private addresses. The fake IPTV server is one, so the test servers are told that "localhost" is allowed.
 start() { # $1 = fake IPTV server to use
   node "$T/$1" & PIDS+=($!)
-  (cd "$ROOT" && NODE_OPTIONS="--require $T/stub-cloudflare.js" exec $NEXT start -p 3201 >"$T/.server-a.log" 2>&1) & PIDS+=($!)
-  (cd "$W" && NODE_OPTIONS="--require $T/stub-cloudflare.js" HUMAN_COOKIE_SECRET=test-secret TURNSTILE_SECRET_KEY=x TURNSTILE_ALLOWED_HOSTNAMES=localhost exec $NEXT start -p 3202 >"$T/.server-b.log" 2>&1) & PIDS+=($!)
+  (cd "$ROOT" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost exec $NEXT start -p 3201 >"$T/.server-a.log" 2>&1) & PIDS+=($!)
+  (cd "$W" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost HUMAN_COOKIE_SECRET=test-secret TURNSTILE_SECRET_KEY=x TURNSTILE_ALLOWED_HOSTNAMES=localhost exec $NEXT start -p 3202 >"$T/.server-b.log" 2>&1) & PIDS+=($!)
   wait_for 4001; wait_for 3201; wait_for 3202
 }
 run() { # $1 = test file, then its groups, run side by side
@@ -35,7 +36,7 @@ run() { # $1 = test file, then its groups, run side by side
   for g in "$@"; do cat "$T/.out.$g"; done
 }
 
-start mock-basic.js; run test_basics.py single bulk other human; stop
+start mock-basic.js; run test_basics.py single bulk other human; run test_import.py reading checking keeping; stop
 start mock-edge.js;  run test_edges.py forms security bots fixes; stop
 
 PASS=$(cat "$T"/.out.* | grep -c '^PASS'); FAIL=$(cat "$T"/.out.* | grep -c '^FAIL\|^Traceback')

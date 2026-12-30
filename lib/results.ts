@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 export type RowStatus = "working" | "failed" | "pending";
 export type StatusFilter = "all" | "working" | "failed";
 export type ExpiryFilter = "any" | "30" | "90" | "more";
-export type SortKey = "input" | "status" | "expiry" | "maxConnections" | "timezone" | "portalIp" | "channels";
+export type SortKey = "input" | "status" | "expiry" | "maxConnections" | "timezone" | "portal" | "portalIp" | "channels";
 export type SortState = { key: SortKey; dir: "asc" | "desc" } | null;
 
 /** Expiry in unix ms, Infinity when the login never expires, null when the server did not say. */
@@ -103,6 +103,8 @@ function sortValue(row: BulkRowResult, key: SortKey): string | number | null {
       return num(r.maxConnections);
     case "timezone":
       return r.timezone && r.timezone !== "N/A" ? r.timezone.toLowerCase() : null;
+    case "portal":
+      return row.portal ? row.portal.toLowerCase() : null;
     case "portalIp":
       return ipNumber(r.portalIp);
     case "channels":
@@ -145,7 +147,7 @@ function table(rows: BulkRowResult[], portalUrl: string): Cell[][] {
     ...(stalker ? ["Portal IP", "Channels"] : []),
   ].map((text) => ({ text }));
 
-  const body = rows.map(({ input, result: r }): Cell[] => {
+  const body = rows.map(({ input, portal, result: r }): Cell[] => {
     let login = { url: "", username: "", password: "" };
     if (!stalker) {
       try {
@@ -159,7 +161,7 @@ function table(rows: BulkRowResult[], portalUrl: string): Cell[][] {
     const days = daysLeft(r);
     return [
       { text: input },
-      ...(stalker ? [{ text: portalUrl }] : [{ text: login.url }, { text: login.username }, { text: login.password }]),
+      ...(stalker ? [{ text: portal ?? portalUrl }] : [{ text: login.url }, { text: login.username }, { text: login.password }]),
       { text: status === "working" ? "Working" : status === "failed" ? "Failed" : "Not checked" },
       { text: failReason(r) },
       { text: t !== null && Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : t === null ? na(r.expiryDate) : "No expiry" },

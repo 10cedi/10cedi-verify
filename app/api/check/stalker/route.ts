@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchWithTimeout, NotJsonError, safeJson } from "@/lib/http";
+import { describeFetchError, fetchWithTimeout, NotJsonError, safeJson } from "@/lib/http";
 import { normalizeStalkerUrl, normalizeMac, parsePortFromOrigin } from "@/lib/validation";
 import { lookup } from "dns/promises";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_CHECK_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
@@ -484,12 +484,8 @@ export async function POST(req: Request) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (e: unknown) {
-    const msg =
-      typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError"
-        ? "Request timed out. Try again."
-        : e instanceof Error
-          ? e.message
-          : "Unknown error.";
-    return NextResponse.json({ requestId, ok: false, error: msg }, { status: 500, headers: NO_STORE_HEADERS });
+    // A portal that is down or does not exist is named as such, not as "fetch failed".
+    const { message, causeCode, status } = describeFetchError(e, "the portal");
+    return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: status ?? 500, headers: NO_STORE_HEADERS });
   }
 }
