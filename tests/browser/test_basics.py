@@ -86,7 +86,7 @@ with sync_playwright() as p:
             pg=new(); bulk(pg,[(f'slow{i}','pw') for i in range(8)]); pg.get_by_role('button',name='Stop').click(); expect(pg.get_by_role('button',name='Check all')).to_be_enabled(); expect(pg.get_by_text('Stopped',exact=True)).to_be_visible(); return pg.locator('.cStatus').first.inner_text()
         check('stop a bulk check',b2)
         def b3():
-            pg=new(); pg.get_by_role('button',name='Bulk').click(); pg.locator('#lines').fill('rubbish'); expect(pg.get_by_text('Fix invalid lines first.')).to_be_visible(); pg.locator('#lines').fill('\n'.join([S+'/get.php?username=a&password=pw']*51)); expect(pg.get_by_text('Too many lines (max 50).')).to_be_visible()
+            pg=new(); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.locator('#lines').fill('rubbish'); expect(pg.get_by_text('Fix invalid lines first.')).to_be_visible(); pg.locator('#lines').fill('\n'.join([S+'/get.php?username=a&password=pw']*51)); expect(pg.get_by_text('Too many lines (max 50).')).to_be_visible()
         check('bulk input limits',b3)
         def b4():
             pg=new(); bulk(pg,[(f'u{i}','pw') for i in range(50)]); expect(pg.get_by_text('50 of 50',exact=True)).to_be_visible(timeout=20000); w=pg.locator('.bulk .giant').inner_text(); n=pg.get_by_text('Too many requests.').count(); pg.screenshot(path='bulk50.png'); assert w=='50',f'only {w} of 50 good logins shown working, {n} rows say Too many requests'

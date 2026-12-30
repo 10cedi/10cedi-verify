@@ -10,8 +10,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Bulk import**: A new tab that takes a pasted list of already-decoded logins (Xtream links and Stalker portals/MACs, mixed) and splits them into ready-to-check batches of 50. It only parses and batches: it does not decode Base64, follow paste.sh links, or check anything. Xtream links are deduped (an account's `m3u` and `m3u_plus` lines collapse to one); Stalker MACs are grouped under each portal and deduped. Each batch has a Copy button and a "Load into checker" button that fills the bulk checker ready to run. Xtream and Stalker never share a batch. See `docs/bulk-import.md`
 
+- **Check all on Bulk import**: One button checks every batch in turn, five logins at a time, into one results table for the whole list, with the same filters, sorting, Copy results and Save to Mac as the Bulk checker. Xtream and Stalker get a table each. Stop pauses, Carry on checks only what is left
+- **Several portals in one Stalker run**: The Bulk import run covers every portal in the list, and the Stalker table gains a Portal column. Copy results, Save to Mac and opening a row use that row's own portal
+- **Lines not used**: Bulk import lists the lines that look like logins but could not be used, with the reason for each
+- **Tests for Bulk import**: 24 browser tests cover reading a list, checking it in one go and keeping it
+
 ### Fixed
 
+- **Interrupted runs no longer fail good logins**: When a bulk run was stopped, or the human check ran out, a login whose answer was still arriving could be marked "Failed, Check failed." and was never checked again. It now stays "Not checked" and is checked when the run carries on
+- **Bulk import keeps the list**: The pasted list stays when you switch tabs and after a reload, until Clear or Reset. Before, leaving the tab emptied it
+- **Load into checker asks first**: Loading a batch into the Bulk checker asks before it replaces results that are still on screen
+- **Bulk import reads more layouts**: A portal and its MAC on one line, a MAC written above its portal, links in quotes or with a comma after them, several links on a line, links without `http://`, MACs without separators, and a server with Username and Password lines under it. A Telegram, "Real URL" or picture link between a portal and its MACs no longer takes the MACs, and a long device ID is no longer read as a MAC
+- **Stalker server that is down**: The reason says "Network error contacting the portal (ECONNREFUSED)." instead of "fetch failed"
+- **Private addresses are refused**: Login checks and channel lists no longer contact addresses on a private network, including by redirect, the same as channel logos already did. `CHECK_ALLOW_PRIVATE_HOSTS` names hosts that are let through, for a copy of the site run at home
+- **Phone screens**: The page no longer slides sideways on phones narrower than 397px. The four tabs sit closer together, and on the narrowest phones the tab row slides by itself
+- **Small display faults**: A Stalker batch names its portal once; an expired login shows its date in the bulk table; after Load into checker the empty side says how many logins are ready; the human check is no longer asked for on the Base64 tab; batch lists can be scrolled from the keyboard
 - **Dock icon**: Adding the site to the Dock in Safari, or to the Home Screen on an iPad, now uses the CediCheck logo instead of a plain letter "C"
 - **Bulk runs carry on**: When the human check runs out in the middle of a bulk run, passing it again carries on with the logins that were not checked yet. Before, the run had to be started again from the top
 - **Browsing channels**: The limit is 60 channel lists a minute instead of 20, and the page waits and tries again when it is reached instead of showing "Too many requests"

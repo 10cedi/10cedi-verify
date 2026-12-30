@@ -22,5 +22,7 @@ export type CheckResult = {
 export type BulkRowResult = {
   lineNumber?: number;
   input: string;
+  // The portal a MAC belongs to, for a list that covers several portals. Left out when one portal covers every row.
+  portal?: string;
   result: CheckResult;
 };

@@ -7,6 +7,8 @@ On a Mac, **Save to Mac** hands the logins on screen, after filtering, to the Ce
 1. **Link:** `cedicheck://save?data=<data>`. `<data>` is the JSON below as UTF-8, in URL-safe Base64 without `=` padding.
 2. **File:** `logins.cedicheck`, the same JSON as plain text. The page offers it after every press, because a web page cannot tell whether an app opened.
 
+A list of more than 50 logins is too long for a link, so only the file is made. It downloads straight away. This only happens on the Bulk import tab, which can check a whole list in one go.
+
 The app has to register the `cedicheck` link type and the `.cedicheck` file type. Any web page can open a `cedicheck://` link, so the app should check the data and ask before it adds anything.
 
 ## The data
@@ -53,5 +55,7 @@ The app has to register the `cedicheck` link type and the `.cedicheck` file type
 - `tags` lists the channel groups (Xtream categories or Stalker genres) marked as tags after a single check. Each name appears once, as the server gives it apart from spaces at either end, so tidying names and matching them to saved tags is up to the app. The names come from the server being checked, so treat them as untrusted text.
 - `tags` is always there. It is empty when nothing was marked, for a failed check, and for every login in a bulk check, because bulk checks do not load channel groups.
 - 24/7 groups cannot be marked, so they are never sent.
+- Stalker logins from one press can belong to different portals. Each carries its own `portalUrl`.
+- A login that failed because it has expired still gives its date in `expires`, when the server said it.
 - Rows that were not checked are left out. That covers a bulk run stopped early and lines that are not valid logins.
 - Channels are never sent, and neither are channel groups that were not marked.

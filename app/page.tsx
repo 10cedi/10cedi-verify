@@ -1,10 +1,10 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Logo, ThemeButton } from "@/components/Brand";
 import ChannelBrowser, { type Channel, type Group } from "@/components/ChannelBrowser";
 import { BulkResults, FailedResult, SingleResult } from "@/components/Results";
-import BulkImport from "@/components/BulkImport";
+import { ImportBatches, ImportForm, type ImportProgress } from "@/components/BulkImport";
 import Turnstile from "@/components/Turnstile";
 import {
   PENDING,
@@ -16,7 +16,8 @@ import {
   type SortState,
   type StatusFilter,
 } from "@/lib/results";
-import { appFile, appLink, savedLogins } from "@/lib/macApp";
+import { makeBatches, parseBulk, stalkerKey, xtreamKey } from "@/lib/bulkImport";
+import { appFile, appLink, LINK_MAX_LOGINS, savedLogins } from "@/lib/macApp";
 import { isMac } from "@/lib/player";
 import type { Base64Operation, BulkRowResult, CheckResult, Mode, RunMode } from "@/lib/types";
 import {
@@ -42,6 +43,48 @@ type StalkerBulkState = { url: string; macs: string };
 const LS_KEY_V2 = "iptv_checker_v2";
 const LS_KEY_V1 = "iptv_checker_v1";
 const LS_PLAYLIST_PREFS = "iptv_checker_v2_playlist_prefs";
+
+// The Bulk import tab keeps its pasted list and results under a key of its own, because the list can be large.
+const LS_IMPORT = "cedicheck_import_v1";
+// Marks an interrupted run as the Bulk import one. A bulk checker run is marked by what it was checking.
+const IMPORT_RUN = "import";
+const CONCURRENCY = 5;
+
+type ImportResults = Record<string, CheckResult>;
+type CheckType = "xtream" | "stalker";
+/** How one check ended: with an answer, with the human check asked for again, or stopped before an answer. */
+type Outcome = { kind: "result"; result: CheckResult } | { kind: "verify" } | { kind: "stopped" };
+
+/** A row with no answer. Stalker rows carry their two extra fields, which is how a row is known to be one. */
+function blankResult(type: CheckType, error: string): CheckResult {
+  return {
+    ok: false,
+    error,
+    expiryDate: "N/A",
+    maxConnections: "N/A",
+    realUrl: "N/A",
+    port: "N/A",
+    timezone: "N/A",
+    ...(type === "stalker" ? { portalIp: "N/A", channels: "N/A" } : {}),
+  };
+}
+
+/** A result read back from the browser's storage, where anything could have been put. */
+function readResult(o: Record<string, unknown>): CheckResult {
+  return {
+    ok: o["ok"] === true,
+    error: typeof o["error"] === "string" ? o["error"] : "",
+    expiryDate: typeof o["expiryDate"] === "string" ? o["expiryDate"] : "",
+    expiryTs: typeof o["expiryTs"] === "number" ? o["expiryTs"] : undefined,
+    maxConnections: typeof o["maxConnections"] === "string" ? o["maxConnections"] : "",
+    activeConnections: typeof o["activeConnections"] === "string" ? o["activeConnections"] : undefined,
+    realUrl: typeof o["realUrl"] === "string" ? o["realUrl"] : "",
+    port: typeof o["port"] === "string" ? o["port"] : "",
+    timezone: typeof o["timezone"] === "string" ? o["timezone"] : "",
+    portalIp: typeof o["portalIp"] === "string" ? o["portalIp"] : undefined,
+    channels: typeof o["channels"] === "string" ? o["channels"] : undefined,
+  };
+}
 
 function emptyResult(): CheckResult {
   return { ok: false, error: "", expiryDate: "", maxConnections: "", realUrl: "", port: "", timezone: "" };
@@ -97,6 +140,17 @@ export default function HomePage() {
   // Kept apart from the single check, which can run while bulk results are still there.
   const [bulkRun, setBulkRun] = useState<{ checkedAt: number | null; portalUrl: string }>({ checkedAt: null, portalUrl: "" });
 
+  // Bulk import: the pasted list, and one result per login in it. Kept apart from the bulk checker's own 50.
+  const [importText, setImportText] = useState("");
+  const [importResults, setImportResults] = useState<ImportResults>({});
+  const [importCheckedAt, setImportCheckedAt] = useState<number | null>(null);
+  const [importView, setImportView] = useState<CheckType>("xtream");
+  const [importStatus, setImportStatus] = useState<StatusFilter>("all");
+  const [importExpiry, setImportExpiry] = useState<ExpiryFilter>("any");
+  const [importSort, setImportSort] = useState<SortState>(null);
+  const [importUnsaved, setImportUnsaved] = useState(false);
+  const importLoadedRef = useRef(false);
+
   // Field messages wait until the person has pressed Check once, or typed something wrong.
   const [submitted, setSubmitted] = useState(false);
 
@@ -113,6 +167,8 @@ export default function HomePage() {
   // Set when the human check ran out in the middle of a bulk run: what was being checked, so the run can carry on.
   const interruptedBulkRef = useRef<string | null>(null);
   const resumeBulkRef = useRef<() => boolean>(() => false);
+  // True while a bulk or Bulk import run is going. A ref, because the human check can be passed before the page has drawn again.
+  const runningRef = useRef(false);
   const playlistAbortRef = useRef<AbortController | null>(null);
 
   const [playlistBusy, setPlaylistBusy] = useState(false);
@@ -339,7 +395,7 @@ export default function HomePage() {
       const p = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
 
       const m = p["mode"];
-      if (m === "xtream" || m === "stalker") setMode(m);
+      if (m === "xtream" || m === "stalker" || m === "import") setMode(m);
 
       const rm = p["runMode"];
       if (rm === "single" || rm === "bulk") setRunMode(rm);
@@ -379,23 +435,7 @@ export default function HomePage() {
       }
 
       const sr = p["singleResult"];
-      if (typeof sr === "object" && sr !== null) {
-        const o = sr as Record<string, unknown>;
-        const ok = o["ok"] === true;
-        setSingleResult({
-          ok,
-          error: typeof o["error"] === "string" ? o["error"] : "",
-          expiryDate: typeof o["expiryDate"] === "string" ? o["expiryDate"] : "",
-          expiryTs: typeof o["expiryTs"] === "number" ? o["expiryTs"] : undefined,
-          maxConnections: typeof o["maxConnections"] === "string" ? o["maxConnections"] : "",
-          activeConnections: typeof o["activeConnections"] === "string" ? o["activeConnections"] : undefined,
-          realUrl: typeof o["realUrl"] === "string" ? o["realUrl"] : "",
-          port: typeof o["port"] === "string" ? o["port"] : "",
-          timezone: typeof o["timezone"] === "string" ? o["timezone"] : "",
-          portalIp: typeof o["portalIp"] === "string" ? o["portalIp"] : undefined,
-          channels: typeof o["channels"] === "string" ? o["channels"] : undefined,
-        });
-      }
+      if (typeof sr === "object" && sr !== null) setSingleResult(readResult(sr as Record<string, unknown>));
 
       if (typeof p["checkedAt"] === "number") setCheckedAt(p["checkedAt"]);
       const cl = asObj(p["checkedLogin"]);
@@ -417,23 +457,10 @@ export default function HomePage() {
           const o = item as Record<string, unknown>;
           const resultRaw = o["result"];
           if (typeof resultRaw !== "object" || resultRaw === null) continue;
-          const r = resultRaw as Record<string, unknown>;
           next.push({
             lineNumber: typeof o["lineNumber"] === "number" ? o["lineNumber"] : undefined,
             input: typeof o["input"] === "string" ? o["input"] : "",
-            result: {
-              ok: r["ok"] === true,
-              error: typeof r["error"] === "string" ? r["error"] : "",
-              expiryDate: typeof r["expiryDate"] === "string" ? r["expiryDate"] : "",
-              expiryTs: typeof r["expiryTs"] === "number" ? r["expiryTs"] : undefined,
-              maxConnections: typeof r["maxConnections"] === "string" ? r["maxConnections"] : "",
-              activeConnections: typeof r["activeConnections"] === "string" ? r["activeConnections"] : undefined,
-              realUrl: typeof r["realUrl"] === "string" ? r["realUrl"] : "",
-              port: typeof r["port"] === "string" ? r["port"] : "",
-              timezone: typeof r["timezone"] === "string" ? r["timezone"] : "",
-              portalIp: typeof r["portalIp"] === "string" ? r["portalIp"] : undefined,
-              channels: typeof r["channels"] === "string" ? r["channels"] : undefined,
-            },
+            result: readResult(resultRaw as Record<string, unknown>),
           });
         }
         setBulkResults(next);
@@ -451,6 +478,40 @@ export default function HomePage() {
       // Ignore corrupt storage
     }
   }, []);
+
+  // The Bulk import list and its results come back after a reload, like everything else on the page.
+  useEffect(() => {
+    importLoadedRef.current = true;
+    try {
+      const p = asObj(JSON.parse(localStorage.getItem(LS_IMPORT) || "null"));
+      if (typeof p["text"] === "string") setImportText(p["text"]);
+      if (typeof p["checkedAt"] === "number") setImportCheckedAt(p["checkedAt"]);
+      if (p["view"] === "stalker") setImportView("stalker");
+      const results: ImportResults = {};
+      for (const [key, value] of Object.entries(asObj(p["results"]))) {
+        if (typeof value === "object" && value !== null) results[key] = readResult(value as Record<string, unknown>);
+      }
+      setImportResults(results);
+    } catch {
+      // Ignore corrupt storage
+    }
+  }, []);
+
+  // Saved a moment after the last change: a run adds results several times a second, and the list can be long.
+  useEffect(() => {
+    if (!importLoadedRef.current) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (!importText && Object.keys(importResults).length === 0) localStorage.removeItem(LS_IMPORT);
+        else localStorage.setItem(LS_IMPORT, JSON.stringify({ text: importText, results: importResults, checkedAt: importCheckedAt, view: importView }));
+        setImportUnsaved(false);
+      } catch {
+        // Too big for the browser's storage, or storage is blocked. The list still works until the page is closed.
+        setImportUnsaved(importText.length > 0);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [importText, importResults, importCheckedAt, importView]);
 
   function stopBulk() {
     abortRef.current?.abort();
@@ -1319,15 +1380,66 @@ export default function HomePage() {
     resumeBulkRef.current = () => {
       const interrupted = interruptedBulkRef.current;
       interruptedBulkRef.current = null;
-      if (interrupted === null || busy || runMode !== "bulk" || interrupted !== bulkKey()) return false;
+      if (interrupted === null || runningRef.current) return false;
+      if (mode === "import") {
+        if (interrupted !== IMPORT_RUN) return false;
+        void runImport(true);
+        return true;
+      }
+      if (runMode !== "bulk" || interrupted !== bulkKey()) return false;
       void runBulk(true);
       return true;
     };
   });
 
+  /**
+   * Checks one login for a bulk run. A run that is stopped, or interrupted by the human check, while this
+   * answer is still on its way has not checked the login: it reports "stopped", so the row stays unchecked
+   * and is checked when the run carries on. It must never be recorded as a failed login.
+   */
+  async function checkLogin(type: CheckType, login: Record<string, string>, signal: AbortSignal): Promise<Outcome> {
+    try {
+      const res = await postCheck(type, login, setWaiting, signal);
+      let json: unknown = {};
+      try {
+        json = await res.json();
+      } catch {
+        // Not JSON, or the run was stopped while the answer was arriving. The next line tells the two apart.
+      }
+      if (signal.aborted) return { kind: "stopped" };
+      const obj = asObj(json);
+      if (handleMaybeVerifyRequired(res, obj)) return { kind: "verify" };
+
+      if (!res.ok || obj["ok"] !== true) {
+        const failed = blankResult(type, typeof obj["error"] === "string" ? obj["error"] : "Check failed.");
+        // An expired login still says when it ran out.
+        if (typeof obj["expiryDate"] === "string") failed.expiryDate = obj["expiryDate"];
+        return { kind: "result", result: failed };
+      }
+      return {
+        kind: "result",
+        result: {
+          ok: true,
+          expiryDate: String(obj["expiryDate"] ?? "N/A"),
+          expiryTs: typeof obj["expiryTs"] === "number" ? obj["expiryTs"] : undefined,
+          maxConnections: String(obj["maxConnections"] ?? "N/A"),
+          ...(type === "xtream" ? { activeConnections: String(obj["activeConnections"] ?? "N/A") } : {}),
+          realUrl: String(obj["realUrl"] ?? "N/A"),
+          port: String(obj["port"] ?? "N/A"),
+          timezone: String(obj["timezone"] ?? "N/A"),
+          ...(type === "stalker" ? { portalIp: String(obj["portalIp"] ?? "N/A"), channels: String(obj["channels"] ?? "N/A") } : {}),
+        },
+      };
+    } catch (e: unknown) {
+      if (signal.aborted) return { kind: "stopped" };
+      return { kind: "result", result: blankResult(type, errMsg(e)) };
+    }
+  }
+
   /** Checks every line. With `resume`, rows that already have an answer keep it and only the rest are checked. */
   async function runBulk(resume = false) {
     const key = bulkKey();
+    const type: CheckType = mode === "stalker" ? "stalker" : "xtream";
     const kept = resume ? bulkResults : null;
     interruptedBulkRef.current = null;
     setError("");
@@ -1343,310 +1455,143 @@ export default function HomePage() {
     abortRef.current = new AbortController();
     const signal = abortRef.current.signal;
 
+    runningRef.current = true;
     setBusy(true);
     try {
-      const CONCURRENCY = 5;
+      const portalUrl = type === "stalker" ? normalizeStalkerUrl(stalkerBulk.url) : "";
+      if (type === "stalker") setBulkRun({ checkedAt: null, portalUrl });
 
-      if (mode === "xtream") {
-        const rawLines = (xtreamBulk.lines || "").split(/\r?\n/);
-        const parsed: { lineNumber: number; raw: string; url: string; username: string; password: string; rowIndex: number }[] = [];
-        const outRows: BulkRowResult[] = [];
+      const rawLines = ((type === "stalker" ? stalkerBulk.macs : xtreamBulk.lines) || "").split(/\r?\n/);
+      const todoAll: { lineNumber: number; input: string; login: Record<string, string>; rowIndex: number }[] = [];
+      const outRows: BulkRowResult[] = [];
 
-        for (let i = 0; i < rawLines.length; i++) {
-          const raw = rawLines[i].trim();
-          if (!raw) continue;
-          const lineNumber = i + 1;
-          const rowIndex = outRows.length;
-          try {
-            const { url, username, password } = parseXtreamFromUrlLine(raw);
-            parsed.push({ lineNumber, raw, url, username, password, rowIndex });
-            outRows.push({
-              lineNumber,
-              input: raw,
-              result: { ok: false, error: PENDING, expiryDate: "N/A", maxConnections: "N/A", realUrl: "N/A", port: "N/A", timezone: "N/A" },
-            });
-          } catch (e: unknown) {
-            outRows.push({
-              lineNumber,
-              input: raw,
-              result: {
-                ok: false,
-                error: e instanceof Error ? `Line ${lineNumber}: ${e.message}` : `Line ${lineNumber}: Invalid line`,
-                expiryDate: "N/A",
-                maxConnections: "N/A",
-                realUrl: "N/A",
-                port: "N/A",
-                timezone: "N/A",
-              },
-            });
-          }
+      for (let i = 0; i < rawLines.length; i++) {
+        const raw = rawLines[i].trim();
+        if (!raw) continue;
+        const lineNumber = i + 1;
+        const rowIndex = outRows.length;
+        try {
+          const login: Record<string, string> = type === "stalker" ? { url: portalUrl, mac: normalizeMac(raw) } : parseXtreamFromUrlLine(raw);
+          const input = type === "stalker" ? login.mac : raw;
+          todoAll.push({ lineNumber, input, login, rowIndex });
+          outRows.push({ lineNumber, input, result: blankResult(type, PENDING) });
+        } catch (e: unknown) {
+          const fallback = type === "stalker" ? "Invalid MAC" : "Invalid line";
+          outRows.push({ lineNumber, input: raw, result: blankResult(type, `Line ${lineNumber}: ${e instanceof Error ? e.message : fallback}`) });
         }
-
-        if (parsed.length === 0 && outRows.length === 0) {
-          throw new Error("Bulk input is empty.");
-        }
-        if (outRows.length > 50) {
-          throw new Error("Too many lines. Max allowed: 50.");
-        }
-
-        const todo = kept ? parsed.filter((p) => kept[p.rowIndex]?.input === p.raw && kept[p.rowIndex]?.result.error === PENDING) : parsed;
-        if (!kept) setBulkResults(outRows);
-
-        await runPool(todo, CONCURRENCY, async (item: (typeof parsed)[number]) => {
-          if (signal.aborted) return;
-
-          try {
-            const res = await postCheck("xtream", { url: item.url, username: item.username, password: item.password }, setWaiting, signal);
-
-            const json: unknown = await res.json().catch(() => ({}));
-            const jsonObj = asObj(json);
-
-            if (handleMaybeVerifyRequired(res, jsonObj)) {
-              interruptedBulkRef.current = key;
-              return;
-            }
-
-            if (!res.ok || jsonObj["ok"] !== true) {
-              const err = typeof jsonObj["error"] === "string" ? String(jsonObj["error"]) : "Check failed.";
-              setBulkResults((prev) => {
-                const next = prev.slice();
-                next[item.rowIndex] = {
-                  lineNumber: item.lineNumber,
-                  input: item.raw,
-                  result: {
-                    ok: false,
-                    error: err,
-                    expiryDate: "N/A",
-                    expiryTs: undefined,
-                    maxConnections: "N/A",
-                    realUrl: "N/A",
-                    port: "N/A",
-                    timezone: "N/A",
-                  },
-                };
-                return next;
-              });
-              return;
-            }
-
-            setBulkResults((prev) => {
-              const next = prev.slice();
-              next[item.rowIndex] = {
-                lineNumber: item.lineNumber,
-                input: item.raw,
-                result: {
-                  ok: true,
-                  expiryDate: String(jsonObj["expiryDate"] ?? "N/A"),
-                  expiryTs: typeof jsonObj["expiryTs"] === "number" ? (jsonObj["expiryTs"] as number) : undefined,
-                  maxConnections: String(jsonObj["maxConnections"] ?? "N/A"),
-                  activeConnections: String(jsonObj["activeConnections"] ?? "N/A"),
-                  realUrl: String(jsonObj["realUrl"] ?? "N/A"),
-                  port: String(jsonObj["port"] ?? "N/A"),
-                  timezone: String(jsonObj["timezone"] ?? "N/A"),
-                },
-              };
-              return next;
-            });
-          } catch (e: unknown) {
-            if (
-              typeof e === "object" &&
-              e !== null &&
-              "name" in e &&
-              (e as { name?: unknown }).name === "AbortError"
-            ) {
-              return;
-            }
-
-            const msg = errMsg(e);
-            setBulkResults((prev) => {
-              const next = prev.slice();
-              next[item.rowIndex] = {
-                lineNumber: item.lineNumber,
-                input: item.raw,
-                result: {
-                  ok: false,
-                  error: msg,
-                  expiryDate: "N/A",
-                  expiryTs: undefined,
-                  maxConnections: "N/A",
-                  realUrl: "N/A",
-                  port: "N/A",
-                  timezone: "N/A",
-                },
-              };
-              return next;
-            });
-          }
-        });
-      } else {
-        const url = normalizeStalkerUrl(stalkerBulk.url);
-        setBulkRun({ checkedAt: null, portalUrl: url });
-        const rawLines = (stalkerBulk.macs || "").split(/\r?\n/);
-        const parsed: { lineNumber: number; raw: string; mac: string; rowIndex: number }[] = [];
-        const outRows: BulkRowResult[] = [];
-
-        for (let i = 0; i < rawLines.length; i++) {
-          const raw = rawLines[i].trim();
-          if (!raw) continue;
-          const lineNumber = i + 1;
-          const rowIndex = outRows.length;
-          try {
-            const mac = normalizeMac(raw);
-            parsed.push({ lineNumber, raw, mac, rowIndex });
-            outRows.push({
-              lineNumber,
-              input: mac,
-              result: {
-                ok: false,
-                error: PENDING,
-                expiryDate: "N/A",
-                expiryTs: undefined,
-                maxConnections: "N/A",
-                realUrl: "N/A",
-                port: "N/A",
-                timezone: "N/A",
-                portalIp: "N/A",
-                channels: "N/A",
-              },
-            });
-          } catch (e: unknown) {
-            outRows.push({
-              lineNumber,
-              input: raw,
-              result: {
-                ok: false,
-                error: e instanceof Error ? `Line ${lineNumber}: ${e.message}` : `Line ${lineNumber}: Invalid MAC`,
-                expiryDate: "N/A",
-                expiryTs: undefined,
-                maxConnections: "N/A",
-                realUrl: "N/A",
-                port: "N/A",
-                timezone: "N/A",
-                portalIp: "N/A",
-                channels: "N/A",
-              },
-            });
-          }
-        }
-
-        if (parsed.length === 0 && outRows.length === 0) {
-          throw new Error("Bulk input is empty.");
-        }
-        if (outRows.length > 50) {
-          throw new Error("Too many lines. Max allowed: 50.");
-        }
-
-        const todo = kept ? parsed.filter((p) => kept[p.rowIndex]?.input === p.mac && kept[p.rowIndex]?.result.error === PENDING) : parsed;
-        if (!kept) setBulkResults(outRows);
-
-        await runPool(todo, CONCURRENCY, async (item: (typeof parsed)[number]) => {
-          if (signal.aborted) return;
-
-          try {
-            const res = await postCheck("stalker", { url, mac: item.mac }, setWaiting, signal);
-            const json: unknown = await res.json().catch(() => ({}));
-            const jsonObj = asObj(json);
-
-            if (handleMaybeVerifyRequired(res, jsonObj)) {
-              interruptedBulkRef.current = key;
-              return;
-            }
-
-            if (!res.ok || jsonObj["ok"] !== true) {
-              const err = typeof jsonObj["error"] === "string" ? String(jsonObj["error"]) : "Check failed.";
-              setBulkResults((prev) => {
-                const next = prev.slice();
-                next[item.rowIndex] = {
-                  lineNumber: item.lineNumber,
-                  input: item.mac,
-                  result: {
-                    ok: false,
-                    error: err,
-                    expiryDate: "N/A",
-                    expiryTs: undefined,
-                    maxConnections: "N/A",
-                    realUrl: "N/A",
-                    port: "N/A",
-                    timezone: "N/A",
-                    portalIp: "N/A",
-                    channels: "N/A",
-                  },
-                };
-                return next;
-              });
-              return;
-            }
-
-            setBulkResults((prev) => {
-              const next = prev.slice();
-              next[item.rowIndex] = {
-                lineNumber: item.lineNumber,
-                input: item.mac,
-                result: {
-                  ok: true,
-                  expiryDate: String(jsonObj["expiryDate"] ?? "N/A"),
-                  expiryTs: typeof jsonObj["expiryTs"] === "number" ? (jsonObj["expiryTs"] as number) : undefined,
-                  maxConnections: String(jsonObj["maxConnections"] ?? "N/A"),
-                  realUrl: String(jsonObj["realUrl"] ?? "N/A"),
-                  port: String(jsonObj["port"] ?? "N/A"),
-                  timezone: String(jsonObj["timezone"] ?? "N/A"),
-                  portalIp: String(jsonObj["portalIp"] ?? "N/A"),
-                  channels: String(jsonObj["channels"] ?? "N/A"),
-                },
-              };
-              return next;
-            });
-          } catch (e: unknown) {
-            if (
-              typeof e === "object" &&
-              e !== null &&
-              "name" in e &&
-              (e as { name?: unknown }).name === "AbortError"
-            ) {
-              return;
-            }
-
-            const msg = errMsg(e);
-            setBulkResults((prev) => {
-              const next = prev.slice();
-              next[item.rowIndex] = {
-                lineNumber: item.lineNumber,
-                input: item.mac,
-                result: {
-                  ok: false,
-                  error: msg,
-                  expiryDate: "N/A",
-                  expiryTs: undefined,
-                  maxConnections: "N/A",
-                  realUrl: "N/A",
-                  port: "N/A",
-                  timezone: "N/A",
-                  portalIp: "N/A",
-                  channels: "N/A",
-                },
-              };
-              return next;
-            });
-          }
-        });
       }
+
+      if (outRows.length === 0) throw new Error("Bulk input is empty.");
+      if (outRows.length > 50) throw new Error("Too many lines. Max allowed: 50.");
+
+      const todo = kept ? todoAll.filter((p) => kept[p.rowIndex]?.input === p.input && kept[p.rowIndex]?.result.error === PENDING) : todoAll;
+      if (!kept) setBulkResults(outRows);
+
+      await runPool(todo, CONCURRENCY, async (item) => {
+        if (signal.aborted) return;
+        const out = await checkLogin(type, item.login, signal);
+        if (out.kind === "verify") interruptedBulkRef.current = key;
+        if (out.kind !== "result") return;
+        setBulkResults((prev) => {
+          const next = prev.slice();
+          next[item.rowIndex] = { lineNumber: item.lineNumber, input: item.input, result: out.result };
+          return next;
+        });
+      });
     } catch (e: unknown) {
-      if (typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError") {
-        setError("Stopped.");
-      } else {
-        setError(errMsg(e));
-      }
+      setError(errMsg(e));
     } finally {
+      runningRef.current = false;
       setBulkRun((prev) => ({ ...prev, checkedAt: Date.now() }));
       setWaiting(false);
       setBusy(false);
     }
   }
 
+  /**
+   * Checks the whole Bulk import list, batch after batch, five logins at a time. Logins that already have an
+   * answer keep it, so pressing the button after a stop carries on. Once every login has an answer, pressing
+   * it starts again. With `resume` (after the human check) it only ever carries on.
+   */
+  async function runImport(resume = false) {
+    const parsed = parseBulk(importText);
+    const items: { key: string; type: CheckType; login: Record<string, string> }[] = [
+      ...parsed.xtream.map((link) => ({ key: xtreamKey(link), type: "xtream" as const, login: { ...parseXtreamFromUrlLine(link) } })),
+      ...parsed.stalker.flatMap((g) => g.macs.map((mac) => ({ key: stalkerKey(g.portal, mac), type: "stalker" as const, login: { url: g.portal, mac } }))),
+    ];
+    if (items.length === 0) return;
+
+    // Answers for logins that have since been taken out of the list are dropped here.
+    const kept: ImportResults = {};
+    for (const item of items) if (importResults[item.key]) kept[item.key] = importResults[item.key];
+    let todo = items.filter((item) => !kept[item.key]);
+    const again = todo.length === 0 && !resume;
+    if (again) todo = items;
+    if (todo.length === 0) return;
+
+    interruptedBulkRef.current = null;
+    setError("");
+    setImportResults(again ? {} : kept);
+    if (again || Object.keys(kept).length === 0) {
+      setImportStatus("all");
+      setImportExpiry("any");
+    }
+
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    const signal = abortRef.current.signal;
+
+    // Answers are put on the page a few times a second, not one by one, so a long list stays quick to use.
+    let fresh: ImportResults = {};
+    let timer: number | null = null;
+    const show = () => {
+      timer = null;
+      const batch = fresh;
+      fresh = {};
+      if (Object.keys(batch).length > 0) setImportResults((prev) => ({ ...prev, ...batch }));
+    };
+
+    runningRef.current = true;
+    setBusy(true);
+    try {
+      await runPool(todo, CONCURRENCY, async (item) => {
+        if (signal.aborted) return;
+        const out = await checkLogin(item.type, item.login, signal);
+        if (out.kind === "verify") interruptedBulkRef.current = IMPORT_RUN;
+        if (out.kind !== "result") return;
+        fresh[item.key] = out.result;
+        timer ??= window.setTimeout(show, 200);
+      });
+    } finally {
+      runningRef.current = false;
+      if (timer !== null) window.clearTimeout(timer);
+      show();
+      setImportCheckedAt(Date.now());
+      setWaiting(false);
+      setBusy(false);
+    }
+  }
+
+  function clearImport() {
+    if (interruptedBulkRef.current === IMPORT_RUN) interruptedBulkRef.current = null;
+    setImportText("");
+    setImportResults({});
+    setImportCheckedAt(null);
+    setImportSort(null);
+    setImportStatus("all");
+    setImportExpiry("any");
+  }
+
   /** Fills the single form with a login from the bulk table. The bulk results stay where they are. */
   function openInSingle(row: BulkRowResult) {
-    if (stalker) setStalkerSingle({ url: bulkRun.portalUrl, mac: row.input });
-    else setXtreamSingle(parseXtreamFromUrlLine(row.input));
+    // A row from the Bulk import list knows its own kind and portal. The tab follows the kind.
+    if (isStalkerResult(row.result)) {
+      setStalkerSingle({ url: row.portal ?? bulkRun.portalUrl, mac: row.input });
+      setMode("stalker");
+    } else {
+      setXtreamSingle(parseXtreamFromUrlLine(row.input));
+      setMode("xtream");
+    }
     setFailure(null);
     setSingleResult(emptyResult());
     setRunMode("single");
@@ -1701,8 +1646,10 @@ export default function HomePage() {
       setStalkerSingle({ url: "", mac: "" });
       setXtreamBulk({ lines: "" });
       setStalkerBulk({ url: "", macs: "" });
+      clearImport();
     });
     try {
+      localStorage.removeItem(LS_IMPORT);
       localStorage.removeItem(LS_KEY_V2);
       localStorage.removeItem(LS_KEY_V1);
     } catch {
@@ -1737,7 +1684,8 @@ export default function HomePage() {
     window.scrollTo(0, 0);
   }
 
-  const single = runMode === "single";
+  const importing = mode === "import";
+  const single = runMode === "single" && !importing;
   const stalker = mode === "stalker";
 
   // Results stay on the tab they came from.
@@ -1750,10 +1698,49 @@ export default function HomePage() {
     [bulkResults, statusFilter, expiryFilter, bulkSort]
   );
 
+  // Bulk import. Reading a long list takes a moment, so typing in the box does not wait for it.
+  const importTextNow = useDeferredValue(importText);
+  const importParsed = useMemo(() => parseBulk(importTextNow), [importTextNow]);
+  const importBatches = useMemo(() => makeBatches(importParsed), [importParsed]);
+  // One row per login in the list, in two tables because the two kinds have different columns.
+  const importRows = useMemo(() => {
+    const unchecked = { xtream: blankResult("xtream", PENDING), stalker: blankResult("stalker", PENDING) };
+    return {
+      xtream: importParsed.xtream.map((link, i): BulkRowResult => ({ lineNumber: i + 1, input: link, result: importResults[xtreamKey(link)] ?? unchecked.xtream })),
+      stalker: importParsed.stalker
+        .flatMap((g) => g.macs.map((mac) => ({ input: mac, portal: g.portal, result: importResults[stalkerKey(g.portal, mac)] ?? unchecked.stalker })))
+        .map((row, i): BulkRowResult => ({ lineNumber: i + 1, ...row })),
+    };
+  }, [importParsed, importResults]);
+  // How many logins of each batch have an answer. Batches come in the order of the rows: Xtream first, then Stalker.
+  const importChecked = useMemo(() => {
+    const rows = { xtream: importRows.xtream.slice(), stalker: importRows.stalker.slice() };
+    return importBatches.map((b) => {
+      const size = b.type === "xtream" ? b.lines.length : b.macs.length;
+      return rows[b.type].splice(0, size).filter((r) => r.result.error !== PENDING).length;
+    });
+  }, [importBatches, importRows]);
+  const importTotal = importRows.xtream.length + importRows.stalker.length;
+  const importDone = importChecked.reduce((n, c) => n + c, 0);
+  const importStarted = importTotal > 0 && (importDone > 0 || (busy && importing));
+  const importProgress: ImportProgress | null = importStarted
+    ? {
+        done: importDone,
+        total: importTotal,
+        batch: Math.max(1, importBatches.findIndex((b, i) => importChecked[i] < (b.type === "xtream" ? b.lines.length : b.macs.length)) + 1),
+        batches: importBatches.length,
+      }
+    : null;
+  // With only one kind in the list there is nothing to choose between.
+  const importKind: CheckType = importRows.stalker.length === 0 ? "xtream" : importRows.xtream.length === 0 ? "stalker" : importView;
+  const importAll = importRows[importKind];
+  const importShown = useMemo(() => sortRows(filterRows(importAll, importStatus, importExpiry), importSort), [importAll, importStatus, importExpiry, importSort]);
+
   // The offer to download belongs to the results on screen when Save to Mac was pressed.
-  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, singleResult, tags]);
+  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, importShown, singleResult, tags]);
 
   function resultRows(): BulkRowResult[] {
+    if (importing) return importShown;
     if (!single) return shownRows;
     const result = showSingle
       ? singleResult
@@ -1764,7 +1751,7 @@ export default function HomePage() {
   async function copyResults() {
     const rows = resultRows();
     try {
-      await copyRows(rows, single ? checkedLogin.portalUrl : bulkRun.portalUrl);
+      await copyRows(rows, importing ? "" : single ? checkedLogin.portalUrl : bulkRun.portalUrl);
       showToast(single ? "Copied" : `Copied ${rows.length} ${rows.length === 1 ? "login" : "logins"}`, "success");
     } catch {
       showToast("Your browser blocked copying", "error");
@@ -1772,13 +1759,19 @@ export default function HomePage() {
   }
 
   function saveToMac() {
-    const from = single ? { ...checkedLogin, checkedAt } : bulkRun;
+    const from = importing ? { portalUrl: "", checkedAt: importCheckedAt } : single ? { ...checkedLogin, checkedAt } : bulkRun;
     const logins = savedLogins(resultRows(), from.portalUrl, single && showSingle ? tags : []);
     if (logins.length === 0) {
       showToast("No checked logins to save", "error");
       return;
     }
     const data = JSON.stringify({ version: 1, checkedAt: from.checkedAt ? new Date(from.checkedAt).toISOString() : null, logins });
+    if (logins.length > LINK_MAX_LOGINS) {
+      // Too long for a link to carry, so the file goes straight to Downloads for the app to open.
+      downloadForMac(data);
+      showToast(`Saved ${logins.length} logins as a file for the Mac app`, "info");
+      return;
+    }
     setSentToMac(data);
     const a = document.createElement("a");
     a.href = appLink(data);
@@ -1814,7 +1807,7 @@ export default function HomePage() {
     return `${login.url}/live/${parts.join("/")}.ts`;
   }
 
-  const canCopy = !busy && (single ? showSingle || showFailure : showBulk && shownRows.length > 0);
+  const canCopy = !busy && (importing ? importStarted && importShown.length > 0 : single ? showSingle || showFailure : showBulk && shownRows.length > 0);
 
   function fieldError(value: string, check: (v: string) => unknown): string {
     if (!submitted && !value.trim()) return "";
@@ -1844,9 +1837,15 @@ export default function HomePage() {
             Save to Mac
           </button>
         ) : null}
-        <button type="button" className="btn" onClick={resetAll} disabled={busy}>
-          Reset
-        </button>
+        {importing ? (
+          <button type="button" className="btn" onClick={clearImport} disabled={busy || (!importText && !importStarted)}>
+            Clear
+          </button>
+        ) : (
+          <button type="button" className="btn" onClick={resetAll} disabled={busy}>
+            Reset
+          </button>
+        )}
       </div>
       {sentToMac ? (
         <div className="note" role="status">
@@ -1889,7 +1888,7 @@ export default function HomePage() {
         <ThemeButton />
       </header>
 
-      <main className="split" data-view={mode === "base64" ? "base64" : mode === "import" ? "import" : runMode}>
+      <main className="split" data-view={mode === "base64" ? "base64" : importing ? "bulk" : runMode}>
         <div className="formSide">
           <div className="intro">
             <h2 className="eyebrow">{eyebrow}</h2>
@@ -1903,7 +1902,7 @@ export default function HomePage() {
                 </button>
               </div>
             ) : mode === "import" ? (
-              <p className="muted">Paste a big list, split it into checkable batches of 50. Nothing is checked here.</p>
+              <p className="muted">Paste a big list and check all of it, 50 at a time.</p>
             ) : (
               <div className="toggle" role="group" aria-label="One login or many">
                 <button type="button" className="btn" aria-pressed={single} onClick={() => setRunMode("single")} disabled={busy}>
@@ -1916,7 +1915,8 @@ export default function HomePage() {
             )}
           </div>
 
-          {isVerified === false && siteKey ? (
+          {/* Base64 never checks a login, so it never asks. */}
+          {isVerified === false && siteKey && mode !== "base64" ? (
             <div className="verify">
               <p>
                 <strong>Quick human check</strong>
@@ -1942,7 +1942,7 @@ export default function HomePage() {
             </div>
           ) : null}
 
-          {mode !== "base64" && mode !== "import" && single ? (
+          {mode !== "base64" && single ? (
             <form
               ref={formRef}
               className="fields"
@@ -2005,7 +2005,7 @@ export default function HomePage() {
             </form>
           ) : null}
 
-          {mode !== "base64" && mode !== "import" && !single ? (
+          {mode !== "base64" && !importing && !single ? (
             <div className="fields">
               {stalker ? (
                 <Field
@@ -2152,12 +2152,24 @@ export default function HomePage() {
           ) : null}
 
           {mode === "import" ? (
-            <BulkImport onLoadXtream={loadXtreamBatch} onLoadStalker={loadStalkerBatch} onCopy={copyText} />
+            <ImportForm
+              text={importText}
+              onText={setImportText}
+              parsed={importParsed}
+              batches={importBatches}
+              busy={busy}
+              progress={importProgress}
+              unsaved={importUnsaved}
+              onCheckAll={() => runImport()}
+              onStop={stopBulk}
+            >
+              {actions}
+            </ImportForm>
           ) : null}
 
           <footer className="foot muted">
             <span>
-              {mode === "base64" || mode === "import" ? "Everything here happens in your browser." : "Logins are saved only in your browser."}
+              {mode === "base64" ? "Everything here happens in your browser." : "Logins are saved only in your browser."}
             </span>
             <span className="links">
               <a href="https://github.com/iptv-org/awesome-iptv" target="_blank" rel="noreferrer">
@@ -2171,7 +2183,47 @@ export default function HomePage() {
         </div>
 
         <div className="resultSide">
-          {mode === "import" ? null : mode === "base64" ? (
+          {importing ? (
+            <>
+              {importStarted && importRows.xtream.length > 0 && importRows.stalker.length > 0 ? (
+                <div className="toggle" role="group" aria-label="Which results">
+                  <button type="button" className="btn" aria-pressed={importKind === "xtream"} onClick={() => setImportView("xtream")}>
+                    Xtream {importRows.xtream.length}
+                  </button>
+                  <button type="button" className="btn" aria-pressed={importKind === "stalker"} onClick={() => setImportView("stalker")}>
+                    Stalker {importRows.stalker.length}
+                  </button>
+                </div>
+              ) : null}
+              {importStarted ? (
+                <BulkResults
+                  all={importAll}
+                  shown={importShown}
+                  busy={busy}
+                  waiting={waiting}
+                  checkedAt={importCheckedAt}
+                  status={importStatus}
+                  expiry={importExpiry}
+                  sort={importSort}
+                  onStatus={setImportStatus}
+                  onExpiry={setImportExpiry}
+                  onSort={setImportSort}
+                  onOpen={openInSingle}
+                />
+              ) : importBatches.length === 0 ? (
+                <EmptyState text="Paste a list to split it into batches." />
+              ) : null}
+              <ImportBatches
+                batches={importBatches}
+                checked={importStarted ? importChecked : null}
+                busy={busy}
+                replaces={bulkResults.length}
+                onLoadXtream={loadXtreamBatch}
+                onLoadStalker={loadStalkerBatch}
+                onCopy={copyText}
+              />
+            </>
+          ) : mode === "base64" ? (
             base64Output ? (
               <section className="panel">
                 <div className="panelHead">
@@ -2279,7 +2331,15 @@ export default function HomePage() {
               onOpen={openInSingle}
             />
           ) : (
-            <EmptyState text="Paste your logins and press Check all." />
+            <EmptyState
+              text={
+                busy
+                  ? "Checking…"
+                  : summary.total > 0 && !bulkDisabledReason
+                    ? `${summary.total} ${summary.total === 1 ? "login" : "logins"} ready. Press Check all.`
+                    : "Paste your logins and press Check all."
+              }
+            />
           )}
         </div>
       </main>

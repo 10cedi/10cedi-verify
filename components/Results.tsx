@@ -190,6 +190,8 @@ export function BulkResults({
   for (const r of all) count[rowStatus(r.result)]++;
   const done = all.length - count.pending;
   const stalker = all.some((r) => isStalkerResult(r.result));
+  // A list that covers several portals says which portal each MAC belongs to.
+  const portals = stalker && all.some((r) => r.portal);
 
   const columns: { key: SortKey; label: string }[] = [
     { key: "input", label: stalker ? "MAC" : "Login" },
@@ -198,7 +200,7 @@ export function BulkResults({
     { key: "maxConnections", label: "Max" },
     ...(stalker
       ? [
-          { key: "portalIp" as const, label: "Portal IP" },
+          portals ? { key: "portal" as const, label: "Portal" } : { key: "portalIp" as const, label: "Portal IP" },
           { key: "channels" as const, label: "Channels" },
         ]
       : [{ key: "timezone" as const, label: "Timezone" }]),
@@ -297,7 +299,8 @@ export function BulkResults({
           <tbody>
             {shown.map((r, i) => {
               const s = rowStatus(r.result);
-              const login = stalker ? { main: r.input, sub: "" } : loginParts(r.input);
+              const portal = (r.portal || "").replace(/^https?:\/\//i, "");
+              const login = stalker ? { main: r.input, sub: portal } : loginParts(r.input);
               const cell = (v?: string) => (v && v !== "N/A" ? v : "-");
               const canOpen = s === "working" && !busy;
               return (
@@ -317,7 +320,8 @@ export function BulkResults({
                         login.main
                       )}
                     </div>
-                    <div className="cSub muted">{login.sub}</div>
+                    {/* The Portal column is hidden once the rows turn into blocks, so the portal is repeated here for those. */}
+                    <div className={portals ? "cSub blockOnly muted" : "cSub muted"}>{login.sub}</div>
                   </td>
                   <td>
                     <div className="cStatus">
@@ -332,10 +336,17 @@ export function BulkResults({
                   <td>{cell(r.result.maxConnections)}</td>
                   {stalker ? (
                     <>
-                      <td>
-                        <div>{cell(r.result.portalIp)}</div>
-                        <div className="muted">{cell(r.result.timezone) === "-" ? "" : r.result.timezone}</div>
-                      </td>
+                      {portals ? (
+                        <td>
+                          <div>{portal || "-"}</div>
+                          <div className="muted">{cell(r.result.portalIp) === "-" ? "" : r.result.portalIp}</div>
+                        </td>
+                      ) : (
+                        <td>
+                          <div>{cell(r.result.portalIp)}</div>
+                          <div className="muted">{cell(r.result.timezone) === "-" ? "" : r.result.timezone}</div>
+                        </td>
+                      )}
                       <td>{cell(r.result.channels)}</td>
                     </>
                   ) : (

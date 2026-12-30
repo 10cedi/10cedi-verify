@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchWithTimeout, safeJson } from "@/lib/http";
+import { describeFetchError, fetchWithTimeout, safeJson } from "@/lib/http";
 import { safeLogDetails } from "@/lib/log";
 import { normalizeUrl } from "@/lib/validation";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_PLAYLIST_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
@@ -57,46 +57,6 @@ async function readJsonBody(req: Request): Promise<unknown> {
   } catch {
     throw new Error("Invalid JSON body.");
   }
-}
-
-/**
- * Extracts a structured, human-readable reason from a fetch() TypeError.
- * Node/undici throws `TypeError: fetch failed` for ALL network-level
- * failures (DNS, connection refused, reset, timeout, TLS errors, etc.)
- * and stashes the real diagnostic on `error.cause`, NOT `error.message`.
- * See: https://github.com/vercel/next.js/issues/49896
- */
-function describeFetchError(e: unknown): { message: string; causeCode?: string } {
-  const isAbort =
-    typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError";
-
-  if (isAbort) {
-    return { message: "Request timed out. Try again." };
-  }
-
-  const cause = typeof e === "object" && e !== null && "cause" in e ? (e as { cause?: unknown }).cause : undefined;
-
-  const causeCode =
-    typeof cause === "object" && cause !== null && "code" in cause
-      ? String((cause as { code?: unknown }).code)
-      : undefined;
-
-  if (causeCode) {
-    return {
-      message: `Network error contacting Xtream server (${causeCode}).`,
-      causeCode,
-    };
-  }
-
-  const causeMessage = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : undefined;
-
-  if (causeMessage) {
-    return { message: `Network error contacting Xtream server: ${causeMessage}` };
-  }
-
-  return {
-    message: e instanceof Error ? e.message : "Unknown error.",
-  };
 }
 
 type XtreamCategory = { id: string; name: string };
@@ -192,9 +152,9 @@ export async function POST(req: Request) {
         timeoutMs: 20000,
       });
     } catch (e: unknown) {
-      const { message, causeCode } = describeFetchError(e);
+      const { message, causeCode, status } = describeFetchError(e);
       console.error("XTREAM_CATEGORIES_FETCH_ERROR", requestId, safeLogDetails(e, url));
-      return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 502, headers: NO_STORE_HEADERS });
+      return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: status ?? 502, headers: NO_STORE_HEADERS });
     }
 
     if (!categoriesRes.ok) {
@@ -247,9 +207,9 @@ export async function POST(req: Request) {
           timeoutMs: 25000,
         });
       } catch (e: unknown) {
-        const { message, causeCode } = describeFetchError(e);
+        const { message, causeCode, status } = describeFetchError(e);
         console.error("XTREAM_STREAMS_FETCH_ERROR", requestId, safeLogDetails(e, url));
-        return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 502, headers: NO_STORE_HEADERS });
+        return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: status ?? 502, headers: NO_STORE_HEADERS });
       }
 
       if (!streamsRes.ok) {
@@ -288,8 +248,8 @@ export async function POST(req: Request) {
       { headers: NO_STORE_HEADERS },
     );
   } catch (e: unknown) {
-    const { message, causeCode } = describeFetchError(e);
+    const { message, causeCode, status } = describeFetchError(e);
     console.error("XTREAM_PLAYLIST_ROUTE_ERROR", requestId, safeLogDetails(e));
-    return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 500, headers: NO_STORE_HEADERS });
+    return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: status ?? 500, headers: NO_STORE_HEADERS });
   }
 }
