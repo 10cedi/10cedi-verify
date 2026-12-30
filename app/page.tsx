@@ -117,6 +117,7 @@ export default function HomePage() {
 
   const [stalkerGenres, setStalkerGenres] = useState<Group[]>([]);
   const [stalkerGenreId, setStalkerGenreId] = useState<string>("");
+  const [stalkerNoList, setStalkerNoList] = useState(false);
   const [stalkerChannels, setStalkerChannels] = useState<Channel[]>([]);
 
 
@@ -975,6 +976,7 @@ export default function HomePage() {
     setXtreamCatId("");
     setXtreamChannels([]);
     setStalkerGenres([]);
+    setStalkerNoList(false);
     setStalkerChannels([]);
     setStalkerGenreId("");
   }, []);
@@ -1087,6 +1089,7 @@ export default function HomePage() {
 
       const genres = Array.isArray(obj["genres"]) ? (obj["genres"] as Group[]) : [];
       setStalkerGenres(genres);
+      setStalkerNoList(genres.length === 0);
       setStalkerChannels([]);
       setStalkerGenreId("");
 
@@ -2155,6 +2158,14 @@ export default function HomePage() {
                     loadStalkerChannels(id);
                   }}
                 />
+              ) : null}
+              {showSingle && stalker && stalkerNoList ? (
+                <section className="panel">
+                  <div className="panelHead">
+                    <h2 className="eyebrow">Channels</h2>
+                  </div>
+                  <p className="noMatch" role="status">This portal sent no channel list.</p>
+                </section>
               ) : null}
               {showSingle && playlistBusy && (stalker ? stalkerGenres : xtreamCats).length === 0 ? (
                 <p className="muted" role="status">Loading channels…</p>

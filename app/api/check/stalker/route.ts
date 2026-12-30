@@ -364,6 +364,7 @@ export async function POST(req: Request) {
     let token = "";
     let cookiesForFollowups: Record<string, string> | null = null;
     let headersForFollowups: Record<string, string> | null = null;
+    let usesLoadPhp = false;
 
     // Try portal.php first (common)
     try {
@@ -377,6 +378,7 @@ export async function POST(req: Request) {
     } catch {
       // Fallback to stalker_portal/server/load.php
       const r = await tryStalkerPortalLoadPhp(origin, mac);
+      usesLoadPhp = true;
       profileJson = r.profileJson;
       accountJson = r.accountJson;
       timezone = r.timezoneUsed;
@@ -408,18 +410,23 @@ export async function POST(req: Request) {
 
     // Channels count (MacAttack uses type=itv&action=get_all_channels)
     let channels: string = "N/A";
-    try {
-      if (token && headersForFollowups && cookiesForFollowups) {
-        const cookieHeader = Object.entries(cookiesForFollowups)
-          .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-          .join("; ");
+    // True when the portal never gave a usable answer (timeout, dropped connection, server error),
+    // which is different from answering that there are no channels.
+    let channelsUnanswered = false;
+    if (token && headersForFollowups && cookiesForFollowups) {
+      const cookieHeader = Object.entries(cookiesForFollowups)
+        .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+        .join("; ");
 
-        const tryUrls = [
-          `${portalBase}/portal.php?type=itv&action=get_all_channels&JsHttpRequest=1-xml`,
-          `${origin}/stalker_portal/server/load.php?type=itv&action=get_all_channels&JsHttpRequest=1-xml`,
-        ];
+      const tryUrls = [
+        `${portalBase}/portal.php?type=itv&action=get_all_channels&JsHttpRequest=1-xml`,
+        `${origin}/stalker_portal/server/load.php?type=itv&action=get_all_channels&JsHttpRequest=1-xml`,
+      ];
+      // Ask the endpoint that accepted the handshake first. Only its silence counts as "unanswered".
+      if (usesLoadPhp) tryUrls.reverse();
 
-        for (const u of tryUrls) {
+      for (const [i, u] of tryUrls.entries()) {
+        try {
           const resAll = await fetchWithTimeout(u, {
             headers: {
               ...headersForFollowups,
@@ -429,17 +436,36 @@ export async function POST(req: Request) {
           });
 
           if (resAll.ok) {
-            const jAll = await safeJson(resAll);
-            const count = pickChannelCount(jAll);
-            if (count !== null) {
-              channels = count;
-              break;
-            }
+            const count = pickChannelCount(await safeJson(resAll));
+            if (count !== null && (channels === "N/A" || count !== "0")) channels = count;
+            if (count !== null && count !== "0") break;
+          } else if (i === 0 && (resAll.status >= 500 || resAll.status === 429)) {
+            channelsUnanswered = true;
           }
+        } catch (e: unknown) {
+          // A non-JSON body such as "Authorization failed." is still an answer.
+          const answered = e instanceof Error && e.message.startsWith("Server returned non-JSON");
+          if (i === 0 && !answered) channelsUnanswered = true;
+          // Don't spend another full timeout on the second endpoint.
+          if (e instanceof Error && e.name === "AbortError") break;
         }
       }
-    } catch {
-      // ignore
+    }
+
+    // Many portals hand a token to any MAC, so a token alone doesn't prove the login works.
+    const hasExpiry = expiryDate !== "N/A" && !/^[0\s:-]*$/.test(expiryDate);
+    const hasChannels = channels !== "N/A" && channels !== "0";
+    if (!hasExpiry && !hasChannels) {
+      return NextResponse.json(
+        {
+          requestId,
+          ok: false,
+          error: channelsUnanswered
+            ? "No expiry date, and the portal didn't answer when asked for channels. Try again."
+            : "The portal gave no expiry date and no channels.",
+        },
+        { status: channelsUnanswered ? 502 : 401, headers: NO_STORE_HEADERS }
+      );
     }
 
     return NextResponse.json(
