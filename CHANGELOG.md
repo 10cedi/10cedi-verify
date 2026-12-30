@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Save to Mac
+
+- **Save to Mac button**: On a Mac, sends the logins on screen to the CediCheck Mac app, or downloads them as a file. The format is in `docs/save-to-mac.md`
+
 ### Bulk to single
 
 - **Open a working login**: Clicking a working row in the bulk results fills in the single form

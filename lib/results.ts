@@ -77,7 +77,7 @@ export function filterRows(rows: BulkRowResult[], status: StatusFilter, expiry: 
   });
 }
 
-function num(v: unknown): number | null {
+export function num(v: unknown): number | null {
   const s = String(v ?? "").trim();
   return s && Number.isFinite(Number(s)) ? Number(s) : null;
 }

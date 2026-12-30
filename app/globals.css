@@ -400,6 +400,11 @@ button:disabled {
   padding: 4px 8px;
 }
 
+/* On a Mac, Save to Mac sits beside Copy and Reset takes the next line. */
+.pair .btn:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
 label {
   font-size: 14px;
   color: var(--muted);
