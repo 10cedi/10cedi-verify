@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Logo, ThemeButton } from "@/components/Brand";
 import ChannelBrowser, { type Channel, type Group } from "@/components/ChannelBrowser";
 import { BulkResults, FailedResult, SingleResult } from "@/components/Results";
@@ -163,6 +163,7 @@ export default function HomePage() {
   const [sentToMac, setSentToMac] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   // Set when the human check ran out in the middle of a bulk run: what was being checked, so the run can carry on.
   const interruptedBulkRef = useRef<string | null>(null);
   const resumeBulkRef = useRef<() => boolean>(() => false);
@@ -222,6 +223,20 @@ export default function HomePage() {
   );
 
   useEffect(() => setOnMac(isMac()), []);
+
+  // Puts the cursor in the address box when the single form opens, and when the window is returned to, so a login can be
+  // pasted straight away. Touch screens are left alone, because there it can bring up the keyboard.
+  const singleForm = runMode === "single" && (mode === "xtream" || mode === "stalker");
+  useEffect(() => {
+    if (!singleForm || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const focusAddress = () => formRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    const onReturn = () => {
+      if (document.activeElement === document.body) focusAddress();
+    };
+    focusAddress();
+    window.addEventListener("focus", onReturn);
+    return () => window.removeEventListener("focus", onReturn);
+  }, [singleForm, mode]);
 
   // Check verification status on mount (proactive verification)
   useEffect(() => {
@@ -1583,9 +1598,9 @@ export default function HomePage() {
     window.scrollTo(0, 0);
   }
 
-  /** Fills every field when a whole login is pasted into any box of the single form. Any other paste goes in as normal. */
-  function pasteLogin(e: ClipboardEvent<HTMLInputElement>) {
-    const login = parsePastedLogin(e.clipboardData.getData("text"));
+  /** Fills every field when a whole login is pasted anywhere on the single page. Any other paste goes in as normal. */
+  function pasteLogin(e: ClipboardEvent) {
+    const login = parsePastedLogin(e.clipboardData?.getData("text") ?? "");
     if (!login) return;
     e.preventDefault();
     if (login.mode === "stalker") setStalkerSingle({ url: login.url, mac: login.mac });
@@ -1596,6 +1611,13 @@ export default function HomePage() {
     setFailure(null);
     setSingleResult(emptyResult());
   }
+
+  // On the whole page, not just the form, so the paste still works when the page was left with something else in focus.
+  useEffect(() => {
+    if (!singleForm) return;
+    document.addEventListener("paste", pasteLogin);
+    return () => document.removeEventListener("paste", pasteLogin);
+  });
 
   function resetAll() {
     interruptedBulkRef.current = null;
@@ -1922,6 +1944,7 @@ export default function HomePage() {
 
           {mode !== "base64" && single ? (
             <form
+              ref={formRef}
               className="fields"
               noValidate
               onSubmit={(e) => {
@@ -1936,7 +1959,6 @@ export default function HomePage() {
                     type="url"
                     value={stalkerSingle.url}
                     onChange={(url) => setStalkerSingle({ ...stalkerSingle, url })}
-                    onPaste={pasteLogin}
                     placeholder="http://domain.com:8080"
                     error={fieldError(stalkerSingle.url, normalizeStalkerUrl)}
                   />
@@ -1944,7 +1966,6 @@ export default function HomePage() {
                     label="MAC address"
                     value={stalkerSingle.mac}
                     onChange={(mac) => setStalkerSingle({ ...stalkerSingle, mac })}
-                    onPaste={pasteLogin}
                     placeholder="00:1A:2B:3C:4D:5E"
                     error={submitted ? fieldError(stalkerSingle.mac, normalizeMac) : ""}
                   />
@@ -1956,7 +1977,6 @@ export default function HomePage() {
                     type="url"
                     value={xtreamSingle.url}
                     onChange={(url) => setXtreamSingle({ ...xtreamSingle, url })}
-                    onPaste={pasteLogin}
                     placeholder="http://domain.com:8080"
                     error={fieldError(xtreamSingle.url, normalizeUrl)}
                   />
@@ -1964,7 +1984,6 @@ export default function HomePage() {
                     label="Username"
                     value={xtreamSingle.username}
                     onChange={(username) => setXtreamSingle({ ...xtreamSingle, username })}
-                    onPaste={pasteLogin}
                     placeholder="username"
                     error={fieldError(xtreamSingle.username, required("Username"))}
                   />
@@ -1972,7 +1991,6 @@ export default function HomePage() {
                     label="Password"
                     value={xtreamSingle.password}
                     onChange={(password) => setXtreamSingle({ ...xtreamSingle, password })}
-                    onPaste={pasteLogin}
                     placeholder="password"
                     error={fieldError(xtreamSingle.password, required("Password"))}
                   />
@@ -2340,7 +2358,6 @@ function Field({
   label,
   value,
   onChange,
-  onPaste,
   placeholder,
   error,
   type = "text",
@@ -2348,7 +2365,6 @@ function Field({
   label: string;
   value: string;
   onChange: (v: string) => void;
-  onPaste?: (e: ClipboardEvent<HTMLInputElement>) => void;
   placeholder: string;
   error: string;
   type?: "text" | "url";
@@ -2363,7 +2379,6 @@ function Field({
         inputMode={type === "url" ? "url" : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onPaste={onPaste}
         placeholder={placeholder}
         autoCapitalize="off"
         autoCorrect="off"
