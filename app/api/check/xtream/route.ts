@@ -243,7 +243,7 @@ export async function POST(req: Request) {
     }
 
     const parsed = parseXtreamFromUrl(rawUrl, rawUser, rawPass);
-    let { baseUrl, username, password } = parsed;
+    const { baseUrl, username, password } = parsed;
 
     if (!username) {
       return NextResponse.json(

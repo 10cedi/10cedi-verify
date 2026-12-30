@@ -32,7 +32,7 @@
   --btn-ink: #ffffff;
   --bar: #56524f;
   --track: #dcd9d7;
-  --good: #23804a;
+  --good: #1f7744;
   --bad: #c5301f;
 }
 
@@ -50,7 +50,7 @@
     --btn-ink: #ffffff;
     --bar: #56524f;
     --track: #dcd9d7;
-    --good: #23804a;
+    --good: #1f7744;
     --bad: #c5301f;
   }
 }
@@ -814,6 +814,14 @@ textarea[data-state="valid"] {
   text-decoration-color: var(--muted);
   text-underline-offset: 3px;
   cursor: pointer;
+  position: relative;
+}
+
+/* A finger needs about 44px. The link text stays the same size; only the area that takes the tap grows. */
+.bulk .cMain button::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
 }
 
 @media (hover: hover) {

@@ -94,7 +94,6 @@ For answers to common questions, see [https://www.contributor-covenant.org/faq][
 
 ## Contact
 
-- 📧 **Email**: conduct@zone-new.com (example)
-- 🔒 **Private Report**: [Report Form](https://example.com/report)
+- Contact the repository owner through GitHub.
 
 **Last Updated**: April 2026

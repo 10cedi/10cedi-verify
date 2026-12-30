@@ -1,0 +1,4 @@
+.out.*
+.build-*.log
+.server-*.log
+__pycache__/

@@ -81,6 +81,7 @@ CediCheck is a professional-grade IPTV credential validation tool with advanced 
 - **Per-IP rate limiting** (in-memory)
 - **Image proxy limits**: `/api/image` fetches from public addresses only, checks every redirect, passes on real images only (up to 5 MB) and marks them so a browser never runs them as a page
 - **Browser headers**: no framing by other sites, no file type guessing, and no listing by search engines
+- **No bots**: AI crawlers, AI assistants and scraping tools are told to stay away in `robots.txt` and refused with a 403 if they come anyway (`lib/bots.ts`, `middleware.ts`)
 - **No credential storage** - server-side stateless
 
 ### 🔧 Base64 Decoder
@@ -278,46 +279,39 @@ X-ZoneNew-Client: 1
 ```
 10cedi-verify/
 ├── app/                          # Next.js App Router
-│   ├── api/                      # API Routes
-│   │   ├── check/               # Credential validation
-│   │   │   ├── xtream/
-│   │   │   └── stalker/
-│   │   ├── image/               # Image proxy
-│   │   ├── playlist/            # Playlist APIs
-│   │   │   ├── xtream/
-│   │   │   └── stalker/
+│   ├── api/                      # API routes
+│   │   ├── check/               # Login checks (xtream, stalker)
+│   │   ├── check-verification/  # Is the human check still valid?
+│   │   ├── image/               # Channel logo loader
+│   │   ├── playlist/            # Channel lists (xtream, stalker)
 │   │   └── verify-human/        # Turnstile verification
-│   ├── verify/                  # Verification page
-│   ├── globals.css              # Global styles
+│   ├── robots.txt/              # Tells bots to stay away
+│   ├── verify/                  # Stand-alone human check page
+│   ├── globals.css              # All styles
 │   ├── layout.tsx               # Root layout
-│   └── page.tsx                 # Main application
-├── lib/                         # Shared utilities
+│   └── page.tsx                 # The whole checker
+├── components/                   # Brand, ChannelBrowser, Results, Turnstile
+├── lib/                          # Shared code
+│   ├── bots.ts                  # AI bots and scraping tools that are refused
 │   ├── http.ts                  # HTTP helpers
-│   ├── humanVerification.ts     # Turnstile verification
+│   ├── humanVerification.ts     # Human check cookie
+│   ├── log.ts                   # Logging without logins
+│   ├── macApp.ts                # Save to Mac
+│   ├── player.ts                # Play links
+│   ├── postCheck.ts             # Check requests that wait at the rate limit
+│   ├── publicFetch.ts           # Safe fetching for the logo loader
 │   ├── rateLimit.ts             # Rate limiting
+│   ├── results.ts               # Result tables
+│   ├── theme.ts, themeScript.ts # Dark, light and auto
 │   ├── types.ts                 # TypeScript types
-│   └── validation.ts            # Input validation
-├── src/                         # Future modular components
-│   ├── components/              # React components
-│   ├── hooks/                   # Custom React hooks
-│   ├── utils/                   # Utility functions
-│   └── types/                   # Extended types
-├── tests/                       # Test files
-├── docs/                        # Documentation
-├── scripts/                     # Build/utility scripts
-├── .env.example                 # Environment template
-├── .gitignore                   # Git exclusions
-├── .dockerignore                # Docker exclusions
-├── docker-compose.yml           # Docker orchestration
-├── Dockerfile                   # Container definition
-├── next.config.mjs              # Next.js configuration
-├── package.json                 # Dependencies & scripts
-├── README.md                    # This file
-├── CHANGELOG.md                 # Version history
-├── CONTRIBUTING.md              # Contribution guide
-├── CODE_OF_CONDUCT.md          # Community guidelines
-├── SECURITY.md                  # Security policy
-└── LICENSE                      # MIT License
+│   └── validation.ts            # Input checks and paste a login
+├── docs/                         # paste-a-login.md, save-to-mac.md
+├── tests/browser/                # Browser tests (see its README)
+├── middleware.ts                 # Turns away AI bots and scraping tools
+├── next.config.mjs               # Next.js configuration and security headers
+├── docker-compose.yml, Dockerfile
+├── CHANGELOG.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md
+└── LICENSE                       # MIT License
 ```
 
 ---

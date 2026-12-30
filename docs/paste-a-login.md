@@ -1,6 +1,6 @@
 # Paste a login
 
-When checking a single login, pasting a whole login into **Server URL** or **Portal URL** fills every field. It works from either page and switches to the one that fits. The check starts only when you press **Check**.
+When checking a single login, pasting a whole login into any box of the form fills every field. It works from either page and switches to the one that fits. The check starts only when you press **Check**.
 
 ## Xtream
 

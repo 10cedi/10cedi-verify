@@ -217,7 +217,7 @@ curl -X POST http://localhost:3000/api/check/xtream \
 **DO NOT** open public issues for security vulnerabilities.
 
 Instead:
-1. Email security@zone-new.com (example)
+1. Use the "Report a vulnerability" button on the repository's Security tab
 2. Include detailed reproduction steps
 3. Allow 30 days for response before public disclosure
 
