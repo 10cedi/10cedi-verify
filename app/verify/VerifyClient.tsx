@@ -4,14 +4,23 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Logo, ThemeButton } from "@/components/Brand";
 import Turnstile from "@/components/Turnstile";
+import { HUMAN_COOKIE_MAX_AGE_SECONDS } from "@/lib/humanVerification";
 
 export default function VerifyClient() {
   const router = useRouter();
   const sp = useSearchParams();
 
   const returnTo = useMemo(() => {
+    // Only ever go back to a page on this site. "//example.com" and "/\\example.com" start
+    // with a slash too, but a browser reads them as another website.
     const v = sp.get("returnTo") || "/";
-    return v.startsWith("/") ? v : "/";
+    if (typeof window === "undefined") return "/";
+    try {
+      const u = new URL(v, window.location.origin);
+      return u.origin === window.location.origin ? `${u.pathname}${u.search}${u.hash}` : "/";
+    } catch {
+      return "/";
+    }
   }, [sp]);
 
   const [token, setToken] = useState<string>("");
@@ -73,7 +82,7 @@ export default function VerifyClient() {
       </header>
       <main className="verifyPage">
         <h1 className="eyebrow">Human check</h1>
-        <p className="muted">This protects the checker from abuse. You will be asked again after 5 minutes.</p>
+        <p className="muted">This protects the checker from abuse. You will be asked again after about {Math.round(HUMAN_COOKIE_MAX_AGE_SECONDS / 60)} minutes.</p>
 
         {siteKey ? (
           <Turnstile key={attempt} siteKey={siteKey} onToken={setToken} onError={rejectToken} />

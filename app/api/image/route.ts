@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { fetchWithTimeout } from "@/lib/http";
+import { fetchPublic, PublicFetchError, sniffImageType } from "@/lib/publicFetch";
+
+export const runtime = "nodejs";
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",
@@ -40,41 +44,6 @@ function allowRate(key: string): boolean {
   return cur.count <= RATE_MAX;
 }
 
-function isPrivateIpv4(ip: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
-  if (!m) return false;
-  const parts = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
-  if (parts.some((p) => !Number.isFinite(p) || p < 0 || p > 255)) return true;
-  const [a, b] = parts;
-  if (a === 10) return true;
-  if (a === 127) return true;
-  if (a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  return false;
-}
-
-function isBlockedHost(hostname: string): boolean {
-  const h = hostname.trim().toLowerCase();
-  if (!h) return true;
-  if (h === "localhost" || h.endsWith(".localhost")) return true;
-  if (h === "0" || h === "0.0.0.0") return true;
-  if (isPrivateIpv4(h)) return true;
-  return false;
-}
-
-function pickContentType(u: string): string {
-  // Fallback content-type detection when upstream doesn't provide one.
-  const lower = u.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".gif")) return "image/gif";
-  if (lower.endsWith(".webp")) return "image/webp";
-  if (lower.endsWith(".svg")) return "image/svg+xml";
-  return "application/octet-stream";
-}
-
 export async function GET(req: Request) {
   const requestId = crypto.randomUUID();
   try {
@@ -91,7 +60,8 @@ export async function GET(req: Request) {
     // - many portals block hotlinking
     // - many portals return relative logo URLs
     // - some portals have inconsistent CORS headers
-    // We restrict to http/https URLs and cache successful responses.
+    // We restrict to http/https URLs on the public internet, pass on images only,
+    // and let the browser cache successful responses.
     const { searchParams } = new URL(req.url);
     const target = (searchParams.get("url") || "").trim();
     if (!target) {
@@ -111,37 +81,38 @@ export async function GET(req: Request) {
     if (u.protocol !== "http:" && u.protocol !== "https:") {
       return NextResponse.json({ requestId, ok: false, error: "Unsupported protocol." }, { status: 400, headers: NO_STORE_HEADERS });
     }
-    if (isBlockedHost(u.hostname)) {
-      return NextResponse.json({ requestId, ok: false, error: "Blocked host." }, { status: 400, headers: NO_STORE_HEADERS });
-    }
 
-    const res = await fetchWithTimeout(u.toString(), {
-      method: "GET",
+    // Only public addresses are fetched, and only real images are passed on. See lib/publicFetch.ts.
+    const buf = await fetchPublic(u.toString(), {
       headers: {
         "User-Agent": "IPTVChecker/1.0",
         Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
       },
+      maxBytes: MAX_IMAGE_BYTES,
       timeoutMs: 20000,
     });
 
-    if (!res.ok) {
-      return NextResponse.json(
-        { requestId, ok: false, error: `Image fetch failed (HTTP ${res.status}).` },
-        { status: 502, headers: NO_STORE_HEADERS }
-      );
+    const contentType = sniffImageType(buf);
+    if (!contentType) {
+      return NextResponse.json({ requestId, ok: false, error: "Not an image." }, { status: 415, headers: NO_STORE_HEADERS });
     }
 
-    const buf = await res.arrayBuffer();
-    const contentType = res.headers.get("content-type") || pickContentType(u.pathname);
-
-    return new NextResponse(buf, {
+    return new NextResponse(new Uint8Array(buf), {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "public, max-age=86400",
+        // If someone opens this address directly, the browser must treat it as a file from
+        // nowhere: no scripts, no access to this site's saved data, no guessing at the type.
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Cache-Control": "private, max-age=86400",
       },
     });
   } catch (e: unknown) {
+    if (e instanceof PublicFetchError) {
+      return NextResponse.json({ requestId, ok: false, error: e.message }, { status: e.status, headers: NO_STORE_HEADERS });
+    }
     const msg =
       typeof e === "object" && e !== null && "name" in e && (e as { name?: unknown }).name === "AbortError"
         ? "Request timed out."
