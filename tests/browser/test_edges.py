@@ -96,6 +96,23 @@ with sync_playwright() as p:
         def p14():
             pg=new(has_touch=True,is_mobile=True); assert focused(pg)=='',focused(pg)
         check('touch screens do not get the cursor on opening',p14)
+        def p15():
+            pg=new(None); pg.goto(A+'/#bulk'); pg.wait_for_load_state('networkidle'); assert focused(pg)=='importBox',focused(pg); assert pg.url==A+'/',pg.url
+            key(pg,LINK+'\n'+STB); assert pg.locator('#importBox').input_value()==LINK+'\n'+STB
+            pg.goto(A+'/#single'); pg.wait_for_timeout(300); assert focused(pg)=='f-server-url',focused(pg); key(pg,LINK); assert vals(pg,'Username')==['a'],vals(pg,'Username')
+            pg.goto(A+'/#bulk'); pg.wait_for_timeout(300); key(pg,'new '+LINK); assert pg.locator('#importBox').input_value()=='new '+LINK,pg.locator('#importBox').input_value()
+            assert pg.url==A+'/' and not pg.errs,(pg.url,pg.errs)
+        check('#single and #bulk open their page ready to paste, when opening the site and when it is already open',p15)
+        def p16():
+            pg=new(); pg.get_by_role('button',name='Stalker (MAC)').click(); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.wait_for_timeout(300)
+            pg.goto(A+'/#single'); pg.wait_for_timeout(300); assert focused(pg)=='f-portal-url',focused(pg)
+            pg.get_by_role('button',name='Bulk',exact=True).click(); pg.wait_for_timeout(300); pg.goto('about:blank'); pg.goto(A+'/#single'); pg.wait_for_load_state('networkidle'); assert focused(pg)=='f-portal-url',focused(pg)
+            pg.goto('about:blank'); pg.goto(A+'/#else'); pg.wait_for_load_state('networkidle'); assert pg.url.endswith('#else') and pg.get_by_label('Portal URL').count()==1
+        check('#single wins over the page used last, and any other ending changes nothing',p16)
+        def p17():
+            pg=new(); pg.route('**/api/check/**',lambda r:None); login(pg); expect(pg.get_by_role('button',name='Checking…')).to_be_visible(); pg.goto(A+'/#bulk')
+            expect(pg.locator('.toast')).to_contain_text('still running'); assert pg.locator('#importBox').count()==0 and vals(pg,'Username')==['bob']
+        check('#bulk during a check leaves the page where it is and says why',p17)
         def sv():
             pg=new(); bulk(pg,[('a','pw'),('b','no'),('old','pw')]); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible(); pg.get_by_role('button',name=re.compile('^Failed')).click(); pg.get_by_role('button',name='Save to Mac').click()
             d=json.loads(pg.evaluate("atob(__link.split('data=')[1].replace(/-/g,'+').replace(/_/g,'/'))")); return [(l['username'],l['status'],l['reason'],l['expires']) for l in d['logins']]

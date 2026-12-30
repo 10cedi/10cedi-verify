@@ -94,6 +94,11 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : "Unknown error.";
 }
 
+/** False on touch screens, where putting the cursor in a box can bring up the keyboard. */
+function hasMouse(): boolean {
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
 function asObj(v: unknown): Record<string, unknown> {
   return typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
 }
@@ -159,6 +164,8 @@ export default function HomePage() {
   const [bulkSort, setBulkSort] = useState<SortState>(null);
 
   const [onMac, setOnMac] = useState(false);
+  // The page last asked for by the address. A new object each time, so asking for the same page twice counts.
+  const [opened, setOpened] = useState<{ page: "#single" | "#bulk" } | null>(null);
   // The logins last sent to the Mac app, kept so they can be downloaded if the app did not open.
   const [sentToMac, setSentToMac] = useState<string | null>(null);
 
@@ -228,7 +235,7 @@ export default function HomePage() {
   // pasted straight away. Touch screens are left alone, because there it can bring up the keyboard.
   const singleForm = runMode === "single" && (mode === "xtream" || mode === "stalker");
   useEffect(() => {
-    if (!singleForm || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (!singleForm || !hasMouse()) return;
     const focusAddress = () => formRef.current?.querySelector("input")?.focus({ preventScroll: true });
     const onReturn = () => {
       if (document.activeElement === document.body) focusAddress();
@@ -496,6 +503,41 @@ export default function HomePage() {
       // Ignore corrupt storage
     }
   }, []);
+
+  // The Mac app picks the page with the end of the address: #single or #bulk (docs/open-from-the-app.md). This comes after
+  // the saved page is read back, so the address wins. The ending is then removed, so the same one works again next time.
+  useEffect(() => {
+    const openPage = () => {
+      const page = window.location.hash;
+      if (page !== "#single" && page !== "#bulk") return;
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      if (busy) {
+        showToast("A check is still running. Stop it or let it finish first.", "info");
+        return;
+      }
+      if (page === "#bulk") setMode("import");
+      else {
+        setMode((now) => (now === "stalker" ? now : "xtream"));
+        setRunMode("single");
+      }
+      setOpened({ page });
+    };
+    openPage();
+    window.addEventListener("hashchange", openPage);
+    return () => window.removeEventListener("hashchange", openPage);
+  }, [busy, showToast]);
+
+  // Runs once the page picked above is drawn. An old bulk list is selected, so pasting a new one replaces it.
+  useEffect(() => {
+    if (!opened || !hasMouse()) return;
+    if (opened.page === "#single") formRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    else {
+      const box = document.querySelector<HTMLTextAreaElement>("#importBox");
+      box?.focus({ preventScroll: true });
+      box?.select();
+    }
+    window.scrollTo(0, 0);
+  }, [opened]);
 
   // Saved a moment after the last change: a run adds results several times a second, and the list can be long.
   useEffect(() => {
