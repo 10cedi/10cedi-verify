@@ -191,7 +191,7 @@ with sync_playwright() as p:
                 for src,size in [(i['src'],int(i['sizes'].split('x')[0])) for i in m['icons']]+[('/apple-icon.png',180)]:
                     r=rq.get(A+src,max_redirects=0); b=r.body(); assert r.status==200 and r.headers['content-type']=='image/png',(ua,src,r.status)
                     assert b[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(b[16:20],'big')==int.from_bytes(b[20:24],'big')==size and b[25]==2,(src,'must be a square PNG with no transparency')
-            t=HOME(MAC).get(A+'/').text(); assert 'rel="manifest"' in t and 'rel="apple-touch-icon"' in t and 'rel="icon"' in t
+            t=HOME(MAC).get(A+'/').text(); assert re.search(r'<link rel="manifest"[^>]*crossorigin="use-credentials"',t,re.I) and 'rel="apple-touch-icon"' in t and 'rel="icon"' in t
         check('the Dock and Home Screen icons load for anyone, with no redirect',dock)
         def people():
             for name,ua in PEOPLE.items():

@@ -1,0 +1,11 @@
+{
+  "name": "CediCheck",
+  "short_name": "CediCheck",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    { "src": "/icons/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/app-1024.png", "sizes": "1024x1024", "type": "image/png" }
+  ]
+}
