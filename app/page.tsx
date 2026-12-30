@@ -15,6 +15,8 @@ import {
   type SortState,
   type StatusFilter,
 } from "@/lib/results";
+import { appFile, appLink, savedLogins } from "@/lib/macApp";
+import { isMac } from "@/lib/player";
 import type { Base64Operation, BulkRowResult, CheckResult, Mode, RunMode } from "@/lib/types";
 import {
   normalizeMac,
@@ -97,6 +99,10 @@ export default function HomePage() {
   const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>("any");
   const [bulkSort, setBulkSort] = useState<SortState>(null);
 
+  const [onMac, setOnMac] = useState(false);
+  // The logins last sent to the Mac app, kept so they can be downloaded if the app did not open.
+  const [sentToMac, setSentToMac] = useState<string | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
 
   const [playlistBusy, setPlaylistBusy] = useState(false);
@@ -139,6 +145,8 @@ export default function HomePage() {
     },
     []
   );
+
+  useEffect(() => setOnMac(isMac()), []);
 
   // Check verification status on mount (proactive verification)
   useEffect(() => {
@@ -1669,17 +1677,49 @@ export default function HomePage() {
     [bulkResults, statusFilter, expiryFilter, bulkSort]
   );
 
-  async function copyResults() {
+  // The offer to download belongs to the results on screen when Save to Mac was pressed.
+  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, singleResult]);
+
+  function resultRows(): BulkRowResult[] {
+    if (!single) return shownRows;
     const result = showSingle
       ? singleResult
       : { ...emptyResult(), error: failure?.reason, ...(stalker ? { portalIp: "" } : {}) };
-    const rows = single ? [{ input: checkedLogin.input, result }] : shownRows;
+    return [{ input: checkedLogin.input, result }];
+  }
+
+  async function copyResults() {
+    const rows = resultRows();
     try {
       await copyRows(rows, single ? checkedLogin.portalUrl : bulkRun.portalUrl);
       showToast(single ? "Copied" : `Copied ${rows.length} ${rows.length === 1 ? "login" : "logins"}`, "success");
     } catch {
       showToast("Your browser blocked copying", "error");
     }
+  }
+
+  function saveToMac() {
+    const from = single ? { ...checkedLogin, checkedAt } : bulkRun;
+    const logins = savedLogins(resultRows(), from.portalUrl);
+    if (logins.length === 0) {
+      showToast("No checked logins to save", "error");
+      return;
+    }
+    const data = JSON.stringify({ version: 1, checkedAt: from.checkedAt ? new Date(from.checkedAt).toISOString() : null, logins });
+    setSentToMac(data);
+    const a = document.createElement("a");
+    a.href = appLink(data);
+    a.click();
+    showToast(`Sending ${logins.length} ${logins.length === 1 ? "login" : "logins"} to the Mac app`, "info");
+  }
+
+  function downloadForMac(data: string) {
+    const url = URL.createObjectURL(appFile(data));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "logins.cedicheck";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   async function copyText(text: string, message: string) {
@@ -1715,14 +1755,29 @@ export default function HomePage() {
 
   const eyebrow = mode === "base64" ? "Base64" : `${stalker ? "Stalker" : "Xtream"} ${single ? "login" : "bulk"}`;
   const actions = (
-    <div className="pair">
-      <button type="button" className="btn" onClick={copyResults} disabled={!canCopy}>
-        {single ? "Copy result" : "Copy results"}
-      </button>
-      <button type="button" className="btn" onClick={resetAll} disabled={busy}>
-        Reset
-      </button>
-    </div>
+    <>
+      <div className="pair">
+        <button type="button" className="btn" onClick={copyResults} disabled={!canCopy}>
+          {single ? "Copy result" : "Copy results"}
+        </button>
+        {onMac ? (
+          <button type="button" className="btn" onClick={saveToMac} disabled={!canCopy}>
+            Save to Mac
+          </button>
+        ) : null}
+        <button type="button" className="btn" onClick={resetAll} disabled={busy}>
+          Reset
+        </button>
+      </div>
+      {sentToMac ? (
+        <div className="note" role="status">
+          <p>App didn’t open?</p>
+          <button type="button" className="btn" onClick={() => downloadForMac(sentToMac)}>
+            Download file
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 
   function switchBase64(op: Base64Operation) {
