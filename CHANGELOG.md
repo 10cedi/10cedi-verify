@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Save to Mac
 
 - **Save to Mac button**: On a Mac, sends the logins on screen to the CediCheck Mac app, or downloads them as a file. The format is in `docs/save-to-mac.md`
+- **Failure reason**: Failed logins are sent with the reason shown on the page
 
 ### Bulk to single
 

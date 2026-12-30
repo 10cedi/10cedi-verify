@@ -1,4 +1,4 @@
-import { expiryTime, isStalkerResult, num, rowStatus } from "@/lib/results";
+import { expiryTime, failReason, isStalkerResult, num, rowStatus } from "@/lib/results";
 import type { BulkRowResult } from "@/lib/types";
 import { normalizeMac, parseXtreamFromUrlLine } from "@/lib/validation";
 
@@ -8,6 +8,8 @@ export type SavedLogin = (
   | { type: "stalker"; portalUrl: string; mac: string }
 ) & {
   status: "working" | "failed";
+  /** Why it failed, as shown on the page. Null for a working login. */
+  reason: string | null;
   /** YYYY-MM-DD in UTC, "never", or null when the server did not say. */
   expires: string | null;
   maxConnections: number | null;
@@ -27,6 +29,7 @@ export function savedLogins(rows: BulkRowResult[], portalUrl: string): SavedLogi
     if (status === "pending") return [];
     const checked = {
       status,
+      reason: failReason(r) || null,
       expires: expires(expiryTime(r)),
       maxConnections: num(r.maxConnections),
       connectionsInUse: num(r.activeConnections),
