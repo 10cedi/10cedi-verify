@@ -5,8 +5,8 @@
 **Professional IPTV Credential Validator with Smart Base64 Decoding**
 
 [![Version](https://img.shields.io/badge/version-3.1.2-blue.svg)](./CHANGELOG.md)
-[![Next.js](https://img.shields.io/badge/Next.js-14.2-000000?logo=next.js)](https://nextjs.org)
-[![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react)](https://react.dev)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js)](https://nextjs.org)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?logo=typescript)](https://www.typescriptlang.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
@@ -81,7 +81,7 @@ CediCheck is a professional-grade IPTV credential validation tool with advanced 
 - **Per-IP rate limiting** (in-memory)
 - **Image proxy limits**: `/api/image` fetches from public addresses only, checks every redirect, passes on real images only (up to 5 MB) and marks them so a browser never runs them as a page
 - **Browser headers**: no framing by other sites, no file type guessing, and no listing by search engines
-- **No bots**: AI crawlers, AI assistants and scraping tools are told to stay away in `robots.txt` and refused with a 403 if they come anyway (`lib/bots.ts`, `middleware.ts`)
+- **No bots**: AI crawlers, AI assistants and scraping tools are told to stay away in `robots.txt` and refused with a 403 if they come anyway (`lib/bots.ts`, `proxy.ts`)
 - **No credential storage** - server-side stateless
 
 ### 🔧 Base64 Decoder
@@ -121,7 +121,7 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ### Requirements
 
-- **Node.js** >= 18.0.0 LTS
+- **Node.js** >= 20.9.0 LTS
 - **npm** >= 9.0.0 (or pnpm/yarn)
 
 ### Optional
@@ -307,7 +307,7 @@ X-ZoneNew-Client: 1
 │   └── validation.ts            # Input checks and paste a login
 ├── docs/                         # paste-a-login.md, save-to-mac.md
 ├── tests/browser/                # Browser tests (see its README)
-├── middleware.ts                 # Turns away AI bots and scraping tools
+├── proxy.ts                      # Turns away AI bots and scraping tools
 ├── next.config.mjs               # Next.js configuration and security headers
 ├── docker-compose.yml, Dockerfile
 ├── CHANGELOG.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Next.js 16 and React 19**: Upgraded from Next.js 14.2 and React 18. The security scanner now reports no known issues. Needs Node.js 20.9 or newer
+- **Lint**: Next.js 16 no longer lints during builds, so `npm run lint` runs ESLint directly, with a new `eslint.config.mjs`
+- **Bot block file**: `middleware.ts` is now `proxy.ts`, the name Next.js 16 uses
+
 ### Bots
 
 - **AI bots are refused**: Over 200 AI crawlers, assistants and agents, and common scraping tools, get a 403 on every page and check. The list is in `lib/bots.ts`

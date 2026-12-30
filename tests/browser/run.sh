@@ -3,7 +3,8 @@
 # Needs: Node, Python 3 with Playwright (pip install playwright && playwright install chromium).
 # Set CHROME to a browser binary to use that instead of Playwright's own. Set SKIP_BUILD=1 to reuse the last builds.
 set -u
-T="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$T/../.." && pwd)"; W="${TMPDIR:-/tmp}/cedicheck-browser-tests"; PY="${PYTHON:-python3}"
+T="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$T/../.." && pwd)"; PY="${PYTHON:-python3}"
+W="$T/.build-b"  # the second build lives inside the repo, so it finds node_modules by looking upwards
 export NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1
 NEXT="node $ROOT/node_modules/next/dist/bin/next"
 PIDS=()
@@ -16,7 +17,7 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   (cd "$ROOT" && env -u NEXT_PUBLIC_TURNSTILE_SITE_KEY $NEXT build >"$T/.build-a.log" 2>&1) || { tail -20 "$T/.build-a.log"; exit 1; }
   echo "Building a copy (human check on)…"
   rm -rf "$W"; mkdir -p "$W"; rm -f "$T"/.out.*
-  (cd "$ROOT" && cp -r app components lib middleware.ts next.config.mjs package.json tsconfig.json next-env.d.ts .eslintrc.json "$W/" && ln -s "$ROOT/node_modules" "$W/node_modules")
+  (cd "$ROOT" && cp -r app components lib proxy.ts next.config.mjs package.json tsconfig.json next-env.d.ts "$W/")
   (cd "$W" && NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA $NEXT build >"$T/.build-b.log" 2>&1) || { tail -20 "$T/.build-b.log"; exit 1; }
 fi
 
@@ -39,4 +40,4 @@ start mock-edge.js;  run test_edges.py forms security bots; stop
 
 PASS=$(cat "$T"/.out.* | grep -c '^PASS'); FAIL=$(cat "$T"/.out.* | grep -c '^FAIL\|^Traceback')
 echo; echo "$PASS passed, $FAIL failed or errored"
-[ "$FAIL" -eq 0 ]
+[ "$FAIL" -eq 0 ] && [ "$PASS" -gt 0 ]

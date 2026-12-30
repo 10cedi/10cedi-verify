@@ -2,7 +2,7 @@ import { AI_BOTS, SEARCH_ENGINES } from "@/lib/bots";
 
 export const dynamic = "force-static";
 
-// robots.txt: the polite request. middleware.ts enforces it for bots that ignore this.
+// robots.txt: the polite request. proxy.ts enforces it for bots that ignore this.
 export function GET() {
   const lines = [
     "# CediCheck is a private tool. Nothing here is for search results, AI training or AI answers.",
