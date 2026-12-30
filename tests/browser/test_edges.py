@@ -76,6 +76,26 @@ with sync_playwright() as p:
         def p10():
             pg=new(); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.evaluate('t=>navigator.clipboard.writeText(t)','http://localhost:4001/c\n00:1A:79:AA:BB:CC'); pg.locator('#lines').click(); pg.keyboard.press('Control+V'); return pg.locator('#lines').input_value()
         check('INFO paste in bulk box is left alone',p10)
+        LINK,STB=S+'/get.php?username=a&password=pw','http://localhost:4001/c\n00:1A:79:AA:BB:CC'
+        def key(pg,text): pg.evaluate('t=>navigator.clipboard.writeText(t)',text); pg.keyboard.press('Control+V'); pg.wait_for_timeout(300)
+        def focused(pg): return pg.evaluate('document.activeElement.id')
+        def p11():
+            pg=new(); key(pg,LINK); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
+            pg.get_by_role('button',name='Stalker (MAC)').click(); assert focused(pg)=='f-portal-url',focused(pg)
+            pg.reload(); pg.wait_for_load_state('networkidle'); assert focused(pg)=='f-portal-url',focused(pg)
+            key(pg,STB); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v; assert not pg.errs,pg.errs
+        check('paste straight after opening, on the Xtream and the Stalker page',p11)
+        def p12():
+            pg=new(); pg.evaluate("document.activeElement.blur();window.dispatchEvent(new Event('focus'))"); assert focused(pg)=='f-server-url',focused(pg)
+            pg.get_by_label('Username').click(); pg.evaluate("window.dispatchEvent(new Event('focus'))"); assert focused(pg)=='f-username',focused(pg)
+        check('coming back to the window focuses the address box, unless another box is in use',p12)
+        def p13():
+            pg=new(); pg.locator('.themeBtn').click(); key(pg,LINK); v=vals(pg,'Username'); assert v==['a'],v
+            login(pg); pg.get_by_role('button',name='News',exact=True).click(); pg.get_by_label('Search channels').click(); key(pg,STB); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v
+        check('a whole login pasted outside the form fills it',p13)
+        def p14():
+            pg=new(has_touch=True,is_mobile=True); assert focused(pg)=='',focused(pg)
+        check('touch screens do not get the cursor on opening',p14)
         def sv():
             pg=new(); bulk(pg,[('a','pw'),('b','no'),('old','pw')]); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible(); pg.get_by_role('button',name=re.compile('^Failed')).click(); pg.get_by_role('button',name='Save to Mac').click()
             d=json.loads(pg.evaluate("atob(__link.split('data=')[1].replace(/-/g,'+').replace(/_/g,'/'))")); return [(l['username'],l['status'],l['reason'],l['expires']) for l in d['logins']]

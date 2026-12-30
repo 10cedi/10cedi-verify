@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Paste straight away**: On a computer, the address box has the cursor as soon as the Xtream or Stalker page opens, and when you come back to the window. A whole login fills the form wherever on the page it is pasted
 - **Next.js 16 and React 19**: Upgraded from Next.js 14.2 and React 18. The security scanner now reports no known issues. Needs Node.js 20.9 or newer
 - **Lint**: Next.js 16 no longer lints during builds, so `npm run lint` runs ESLint directly, with a new `eslint.config.mjs`
 - **Bot block file**: `middleware.ts` is now `proxy.ts`, the name Next.js 16 uses
