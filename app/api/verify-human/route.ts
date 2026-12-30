@@ -90,7 +90,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const cookieValue = await createHumanCookieValue(Date.now());
+    const cookieValue = await createHumanCookieValue(Date.now(), req);
     const res = NextResponse.json({ requestId, ok: true }, { status: 200, headers: NO_STORE_HEADERS });
 
     res.cookies.set({
@@ -105,9 +105,12 @@ export async function POST(req: Request) {
 
     return res;
   } catch (e: unknown) {
+    // The reason stays in the server log. It can name a missing setting, which is nobody else's business.
+    console.error("VERIFY_HUMAN_ERROR", requestId, e instanceof Error ? e.name : typeof e);
+    const badBody = e instanceof Error && e.message === "Invalid JSON body.";
     return NextResponse.json(
-      { requestId, ok: false, error: e instanceof Error ? e.message : "Unknown error." },
-      { status: 500, headers: NO_STORE_HEADERS }
+      { requestId, ok: false, error: badBody ? e.message : "The human check could not be completed. Try again." },
+      { status: badBody ? 400 : 500, headers: NO_STORE_HEADERS }
     );
   }
 }

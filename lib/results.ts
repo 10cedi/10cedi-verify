@@ -179,10 +179,11 @@ function table(rows: BulkRowResult[], portalUrl: string): Cell[][] {
 
 // Some of this text comes from the servers being checked. Without the apostrophe,
 // a spreadsheet would run a value that starts with one of these as a formula.
+// A spreadsheet takes quotes off a pasted value first, so quotes in front do not hide one.
 function safe(c: Cell): string {
   const s = c.text.replace(/[\t\r\n]+/g, " ").trim();
   const isNumber = c.number && /^-?\d+$/.test(s);
-  return !isNumber && /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return !isNumber && /^["'\s]*[=+\-@]/.test(s) ? `'${s}` : s;
 }
 
 function esc(s: string): string {

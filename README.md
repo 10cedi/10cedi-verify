@@ -145,6 +145,7 @@ Open [http://localhost:3000](http://localhost:3000)
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `TURNSTILE_ALLOWED_HOSTNAMES` | Comma-separated allowed domains | All domains |
+| `SKIP_HUMAN_VERIFICATION` | Set to `1` to run a production build without the human check, for a private copy with no Cloudflare keys. Without it, a production build that has no `HUMAN_COOKIE_SECRET` refuses every check | Off |
 | `CHECK_ALLOW_PRIVATE_HOSTS` | Comma-separated host names that may be checked although they are on a private network, such as `localhost` for a test server | None: private addresses are refused |
 | `NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS` | Enable Vercel Web Analytics | `0` |
 | `NEXT_PUBLIC_ENABLE_VERCEL_SPEED_INSIGHTS` | Enable Vercel Speed Insights | `0` |

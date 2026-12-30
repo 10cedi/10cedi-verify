@@ -1,3 +1,5 @@
+import { getClientIp } from "@/lib/rateLimit";
+
 export const HUMAN_COOKIE_NAME = "zonenew_human";
 export const HUMAN_COOKIE_MAX_AGE_SECONDS = 1000;
 
@@ -51,17 +53,51 @@ function parseCookieHeader(cookieHeader: string | null): Record<string, string> 
   return out;
 }
 
-export async function createHumanCookieValue(nowMs: number): Promise<string> {
+/**
+ * The network a visitor is on, as the pass records it. An IPv4 address is kept whole. An IPv6 address is cut
+ * to its first half, which names the home or mobile network: the second half is picked by the device and changes.
+ */
+export function networkOf(ip: string): string {
+  let a = (ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a);
+  if (mapped) a = mapped[1];
+  if (!a.includes(":")) return a || "unknown";
+  const [head, tail] = a.split("::");
+  const front = head ? head.split(":") : [];
+  const back = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? front : [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
+  return groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ""))
+    .join(":");
+}
+
+/** What is signed: the time the check was passed, and the network it was passed from. */
+function signedText(ts: string, req: Request): string {
+  return `${ts}|${networkOf(getClientIp(req))}`;
+}
+
+/** A pass for the visitor who sent req. It is accepted only from the network it was given to. */
+export async function createHumanCookieValue(nowMs: number, req: Request): Promise<string> {
   const secret = getRequiredEnv("HUMAN_COOKIE_SECRET");
   const ts = String(Math.floor(nowMs / 1000));
-  const sig = await hmacSha256Base64Url(secret, ts);
+  const sig = await hmacSha256Base64Url(secret, signedText(ts, req));
   return `${ts}.${sig}`;
+}
+
+/**
+ * True when the human check is switched off on purpose: on a developer's own machine, or with
+ * SKIP_HUMAN_VERIFICATION=1 for a copy of the site that runs without Cloudflare.
+ */
+function humanCheckSwitchedOff(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.SKIP_HUMAN_VERIFICATION === "1";
 }
 
 export async function isHumanVerified(req: Request, nowMs: number): Promise<boolean> {
   const secret = process.env.HUMAN_COOKIE_SECRET;
-  // If no secret is configured (local dev), skip verification
-  if (!secret) return true;
+  // With no secret there is nothing to check a pass against. On the live site that is a lost setting,
+  // not a choice, so nobody counts as checked until it is put back.
+  if (!secret) return humanCheckSwitchedOff();
 
   const cookies = parseCookieHeader(req.headers.get("cookie"));
   const v = cookies[HUMAN_COOKIE_NAME];
@@ -77,6 +113,6 @@ export async function isHumanVerified(req: Request, nowMs: number): Promise<bool
   const age = Math.floor(nowMs / 1000) - ts;
   if (age < 0 || age > HUMAN_COOKIE_MAX_AGE_SECONDS) return false;
 
-  const expected = await hmacSha256Base64Url(secret, tsStr);
+  const expected = await hmacSha256Base64Url(secret, signedText(tsStr, req));
   return timingSafeEqual(expected, sig);
 }

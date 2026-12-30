@@ -172,6 +172,68 @@ with sync_playwright() as p:
                 r=img(u); assert r.status==400 and 'TOPSECRET' not in r.text(),(u,r.status,r.text()[:60]); out[u]=r.json()['error']
             return set(out.values())
         check('private addresses are refused, by name, by redirect and by number',private)
+        # ---- The 2026-12-30 security fixes. C is a production server that has lost its secret (see run.sh).
+        C='http://localhost:3203'; head={'x-zonenew-client':'1'}
+        def chk(u,base=A,url=S,h={},who=None): return (who or rq).post(base+'/api/check/xtream',headers={**head,**h},data={'url':url,'username':u,'password':'pw'},timeout=40000)
+        def big():
+            t=time.time()
+            for u in ('endless','bomb'):
+                r=chk(u); assert r.status==502 and 'too large' in r.text(),(u,r.status,r.text()[:120])
+            d=time.time()-t; assert d<15,d
+            r=chk('gz'); assert r.status==200 and r.json()['ok'] is True,(r.status,r.text()[:120]); return 'both cut off within %.1fs'%d
+        check('an endless answer and a packed bomb are cut off, and a packed answer still reads',big)
+        def slow():
+            t=time.time(); r=chk('drip'); d=time.time()-t; assert r.status==502 and 'timed out' in r.text() and 15<d<27,(r.status,d,r.text()[:120]); return 'ended after %.0fs'%d
+        check('an answer sent a byte a second ends at the time limit',slow)
+        def names():
+            for u in ('http://mix.test:4001','http://[2002:7f00:1::]:4001','http://[64:ff9b:1::1]:4001','http://[::ffff:0:127.0.0.1]:4001','http://[2001:0:1::1]:4001'):
+                r=chk('bob',url=u); assert r.status==400 and 'private network' in r.text(),(u,r.status,r.text()[:120])
+            r=chk('bob',url='http://no-such-server.invalid:4001'); assert r.status==502 and 'Network error contacting' in r.text() and 'real.example' not in r.text(),(r.status,r.text()[:120]); return r.json()['error']
+        check('a name with one private answer, wrapped IPv4 addresses and a name that cannot be found are all refused',names)
+        def flood():
+            b={'mac':'00:1A:79:AA:BB:CC','genreId':'1','all':True}; n0=int(rq.get(S+'/flood/count').text())
+            r=rq.post(A+'/api/playlist/stalker',headers=head,data={'url':S+'/flood',**b}); n=int(rq.get(S+'/flood/count').text())-n0
+            assert r.status==200 and len(r.json()['channels'])==4 and n<=16,(r.status,n,r.text()[:120])
+            r=rq.post(A+'/api/playlist/stalker',headers=head,data={'url':S+'/hop',**b}); e=int(rq.get(S+'/flood/elsewhere').text()); assert r.status==200 and len(r.json()['channels'])==1 and e==0,(r.status,e,r.text()[:120])
+            return 'a portal claiming a million channels was asked for %d pages; none of its redirects to another host were followed'%n
+        check('"load all channels" stops when the portal runs out, and stays on the portal',flood)
+        def gate():
+            u=B+'/api/image?client=1&url='+quote(PUB+'/logo.png',safe=''); who=api(); out={}
+            r=who.get(u); assert r.status==403 and r.json()['code']=='human_verification_required',(r.status,r.text()[:80])
+            v6='2001:db8:1:2:aaaa::1'; r=who.post(B+'/api/verify-human',headers={**head,'x-forwarded-for':v6},data={'token':f'good{time.time()}gate'}); assert r.ok,(r.status,r.text())
+            ck={'cookie':r.headers['set-cookie'].split(';')[0]}
+            for ip,ok in ((v6,True),('2001:db8:1:2:bbbb::2',True),('2001:db8:1:3::1',False),('203.0.113.9',False)):
+                h={**ck,'x-forwarded-for':ip}; s1=who.get(u,headers=h).status; s2=chk('bob',B,h=h,who=who).status; out[ip]=(s1,s2)
+                assert (s1,s2)==((200,200) if ok else (403,403)),(ip,s1,s2)
+            assert who.get(B+'/api/check-verification',headers={**ck,'x-forwarded-for':'203.0.113.9'}).json()['verified'] is False
+            v4='198.51.100.7'; r=who.post(B+'/api/verify-human',headers={**head,'x-forwarded-for':v4},data={'token':f'good{time.time()}gate4'}); ck={'cookie':r.headers['set-cookie'].split(';')[0]}
+            assert chk('bob',B,h={**ck,'x-forwarded-for':v4},who=who).status==200 and chk('bob',B,h={**ck,'x-forwarded-for':'198.51.100.8'},who=who).status==403
+            return out
+        check('the logo loader needs the human check, and a pass only works from the network it was given to',gate)
+        def lost():
+            r=chk('bob',C); assert r.status==403 and r.json()['code']=='human_verification_required',(r.status,r.text()[:80])
+            assert rq.get(C+'/api/check-verification').json()['verified'] is False
+            assert rq.get(C+'/api/image?client=1',params={'url':PUB+'/logo.png'}).status==403
+            for path,body in (('playlist/xtream',{'username':'bob','password':'pw'}),('check/stalker',{'mac':'00:1A:79:AA:BB:CC'}),('playlist/stalker',{'mac':'00:1A:79:AA:BB:CC'})):
+                assert rq.post(f'{C}/api/{path}',headers=head,data={'url':S,**body}).status==403,path
+            r=rq.post(B+'/api/verify-human',headers={**head,'content-type':'application/json'},data='{not json'); assert r.status==400 and 'SECRET' not in r.text(),(r.status,r.text())
+        check('a live site that has lost its secret refuses every check instead of letting everyone in',lost)
+        def csp():
+            for u in ('/','/verify'):
+                h=rq.get(A+u).headers; c=h.get('content-security-policy','')
+                for part in ("default-src 'self'","connect-src 'self' https://challenges.cloudflare.com","frame-src https://challenges.cloudflare.com","frame-ancestors 'none'","object-src 'none'","form-action 'self'"): assert part in c,(u,part,c)
+            for u in ('/','/verify','/api/check-verification'): assert rq.get(A+u).headers.get('referrer-policy')=='strict-origin-when-cross-origin',u
+            assert 'script-src' not in img(PUB+'/logo.png').headers['content-security-policy']
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible(); pg.wait_for_timeout(500); assert not pg.errs,pg.errs
+            sent=pg.evaluate("u=>fetch(u,{mode:'no-cors'}).then(()=>'sent',()=>'blocked')",S+'/secret'); assert sent=='blocked',sent
+            pic=pg.evaluate("u=>new Promise(d=>{const i=new Image();i.onload=()=>d('loaded');i.onerror=()=>d('blocked');i.src=u})",S+'/logo.png'); assert pic=='blocked',pic
+            scr=pg.evaluate("u=>new Promise(d=>{const s=document.createElement('script');s.onload=()=>d('ran');s.onerror=()=>d('blocked');s.src=u;document.head.append(s)})",S+'/logo.png'); assert scr=='blocked',scr
+            return 'a page cannot send data to, or load pictures or scripts from, another website'
+        check('pages carry a content policy that keeps data on this site, and the site still works under it',csp)
+        def formula():
+            pg=new(); bulk(pg,[('formula','pw'),('bob','pw')]); expect(pg.get_by_text('2 of 2',exact=True)).to_be_visible(); pg.get_by_role('button',name='Copy results').click(); pg.wait_for_timeout(400)
+            rows=pg.evaluate('navigator.clipboard.readText()').split('\n'); cell=[c for c in rows[1].split('\t') if 'HYPERLINK' in c]; assert len(cell)==1 and cell[0].startswith("'\""),rows[1]; return cell[0][:24]
+        check('a formula hidden behind a quote is copied as text',formula)
         def page_attack():
             pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); out={}
             pg.goto(f'{A}/api/image?client=1&url={PUB}/evil.html'); pg.wait_for_timeout(400); out['html']=pg.title()[:30]; assert 'STOLEN' not in pg.title()
@@ -187,7 +249,7 @@ with sync_playwright() as p:
         def verify():
             out={}
             for base in (A,B):
-                for v in ('//example.com/x','/\\example.com/x','/%09/example.com/x','https://example.com/x','/?a=1'):
+                for v in ('//example.com/x','/\\example.com/x','/%09/example.com/x','https://example.com/x','/.//example.com/x','/x/..//example.com/x','/.%2F/example.com/x','/?a=1'):
                     pg=new(None); pg.route('**://example.com/**',lambda r:r.fulfill(body='EXTERNAL SITE')); pg.goto(f'{base}/verify?returnTo='+quote(v,safe='')); pg.wait_for_timeout(1500)
                     if base==B:
                         expect(pg.get_by_text('about 17 minutes')).to_be_visible(); pg.get_by_role('button',name='Back').click(); pg.wait_for_timeout(700)

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { fetchPublic, PublicFetchError, sniffImageType } from "@/lib/publicFetch";
+import { isHumanVerified } from "@/lib/humanVerification";
+import { createInMemoryRateLimiter, getClientIp } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -23,26 +25,8 @@ function requireClient(req: Request): Response | null {
   return null;
 }
 
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 120;
-const rateState = new Map<string, { resetAt: number; count: number }>();
-
-function getClientIp(req: Request): string {
-  const xf = req.headers.get("x-forwarded-for") || "";
-  const first = xf.split(",")[0]?.trim();
-  return first || "unknown";
-}
-
-function allowRate(key: string): boolean {
-  const now = Date.now();
-  const cur = rateState.get(key);
-  if (!cur || now >= cur.resetAt) {
-    rateState.set(key, { resetAt: now + RATE_WINDOW_MS, count: 1 });
-    return true;
-  }
-  cur.count += 1;
-  return cur.count <= RATE_MAX;
-}
+// A screen of channels asks for a few dozen logos at once.
+const rateLimiter = createInMemoryRateLimiter(60_000, 120);
 
 export async function GET(req: Request) {
   const requestId = crypto.randomUUID();
@@ -50,8 +34,17 @@ export async function GET(req: Request) {
     const blocked = requireClient(req);
     if (blocked) return blocked;
 
+    // Logos are only shown after a check, so the browser asking for one has the human check's pass.
+    // Without this, anyone could have this server fetch pictures for them.
+    if (!(await isHumanVerified(req, Date.now()))) {
+      return NextResponse.json(
+        { requestId, ok: false, error: "Human verification required.", code: "human_verification_required" },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
     const ip = getClientIp(req);
-    if (!allowRate(ip)) {
+    if (!rateLimiter.allow(ip)) {
       return NextResponse.json({ requestId, ok: false, error: "Too many requests." }, { status: 429, headers: NO_STORE_HEADERS });
     }
 
