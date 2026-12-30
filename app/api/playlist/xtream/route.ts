@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { describeFetchError, fetchWithTimeout, safeJson } from "@/lib/http";
+import { describeFetchError, fetchWithTimeout, MAX_LIST_BYTES, safeJson } from "@/lib/http";
 import { safeLogDetails } from "@/lib/log";
 import { normalizeUrl } from "@/lib/validation";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_PLAYLIST_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
@@ -10,6 +10,9 @@ const NO_STORE_HEADERS = {
 } as const;
 
 const rateLimiter = createInMemoryRateLimiter(RATE_WINDOW_MS, RATE_MAX_PLAYLIST_PER_WINDOW);
+
+// Two requests, of 20 and 25 seconds at most.
+export const maxDuration = 60;
 
 function requireClient(req: Request): Response | null {
   const v = req.headers.get("x-zonenew-client");
@@ -205,6 +208,7 @@ export async function POST(req: Request) {
           },
           body: streamsForm.toString(),
           timeoutMs: 25000,
+          maxBytes: MAX_LIST_BYTES,
         });
       } catch (e: unknown) {
         const { message, causeCode, status } = describeFetchError(e);

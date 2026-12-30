@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { describeFetchError, fetchWithTimeout, NotJsonError, safeJson } from "@/lib/http";
+import { describeFetchError, fetchWithTimeout, MAX_LIST_BYTES, NotJsonError, safeJson, timeBudget, type TimeBudget } from "@/lib/http";
 import { normalizeStalkerUrl, normalizeMac, parsePortFromOrigin } from "@/lib/validation";
 import { lookup } from "dns/promises";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_CHECK_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
@@ -7,6 +7,10 @@ import { isHumanVerified } from "@/lib/humanVerification";
 
 // This route uses Node-only APIs (dns/promises), so it must not run in the Edge runtime.
 export const runtime = "nodejs";
+
+// Every request of one check shares CHECK_BUDGET_MS, so the check answers before the platform cuts it off.
+export const maxDuration = 60;
+const CHECK_BUDGET_MS = 50_000;
 
 const rateLimiter = createInMemoryRateLimiter(RATE_WINDOW_MS, RATE_MAX_CHECK_PER_WINDOW);
 
@@ -193,7 +197,7 @@ async function readJsonBody(req: Request): Promise<unknown> {
   }
 }
 
-async function tryPortalPhp(baseUrl: string, mac: string) {
+async function tryPortalPhp(baseUrl: string, mac: string, budget: TimeBudget) {
   // Most Stalker portals expose `portal.php`. We do a handshake to get a token,
   // then call profile + account endpoints using MAG-like headers/cookies.
   const handshakeUrl = `${baseUrl}/portal.php?type=stb&action=handshake&JsHttpRequest=1-xml`;
@@ -211,7 +215,7 @@ async function tryPortalPhp(baseUrl: string, mac: string) {
         .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
         .join("; "),
     },
-    timeoutMs: 15000,
+    timeoutMs: budget.left(15000),
   });
 
   if (!res.ok) throw new Error(`Handshake failed (HTTP ${res.status}).`);
@@ -236,8 +240,8 @@ async function tryPortalPhp(baseUrl: string, mac: string) {
   const accountUrl = `${baseUrl}/portal.php?type=account_info&action=get_main_info&JsHttpRequest=1-xml`;
 
   const [profileRes, accountRes] = await Promise.all([
-    fetchWithTimeout(profileUrl, { headers, timeoutMs: 15000 }),
-    fetchWithTimeout(accountUrl, { headers, timeoutMs: 15000 }),
+    fetchWithTimeout(profileUrl, { headers, timeoutMs: budget.left(15000) }),
+    fetchWithTimeout(accountUrl, { headers, timeoutMs: budget.left(15000) }),
   ]);
 
   const profileJson = profileRes.ok ? await safeJson(profileRes) : {};
@@ -253,7 +257,7 @@ async function tryPortalPhp(baseUrl: string, mac: string) {
   };
 }
 
-async function tryStalkerPortalLoadPhp(baseUrl: string, mac: string) {
+async function tryStalkerPortalLoadPhp(baseUrl: string, mac: string, budget: TimeBudget) {
   // Compatibility mode for portals using /stalker_portal/server/load.php
   const handshakeUrl = `${baseUrl}/stalker_portal/server/load.php?type=stb&action=handshake&token=&JsHttpRequest=1-xml`;
   const cookies = {
@@ -271,7 +275,7 @@ async function tryStalkerPortalLoadPhp(baseUrl: string, mac: string) {
         .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
         .join("; "),
     },
-    timeoutMs: 15000,
+    timeoutMs: budget.left(15000),
   });
 
   if (!res.ok) throw new Error(`Handshake failed (HTTP ${res.status}).`);
@@ -295,8 +299,8 @@ async function tryStalkerPortalLoadPhp(baseUrl: string, mac: string) {
   const accountUrl = `${baseUrl}/stalker_portal/server/load.php?type=account_info&action=get_main_info&JsHttpRequest=1-xml`;
 
   const [profileRes, accountRes] = await Promise.all([
-    fetchWithTimeout(profileUrl, { headers, timeoutMs: 15000 }),
-    fetchWithTimeout(accountUrl, { headers, timeoutMs: 15000 }),
+    fetchWithTimeout(profileUrl, { headers, timeoutMs: budget.left(15000) }),
+    fetchWithTimeout(accountUrl, { headers, timeoutMs: budget.left(15000) }),
   ]);
 
   const profileJson = profileRes.ok ? await safeJson(profileRes) : {};
@@ -365,10 +369,11 @@ export async function POST(req: Request) {
     let cookiesForFollowups: Record<string, string> | null = null;
     let headersForFollowups: Record<string, string> | null = null;
     let usesLoadPhp = false;
+    const budget = timeBudget(CHECK_BUDGET_MS);
 
     // Try portal.php first (common)
     try {
-      const r = await tryPortalPhp(portalBase, mac);
+      const r = await tryPortalPhp(portalBase, mac, budget);
       profileJson = r.profileJson;
       accountJson = r.accountJson;
       timezone = r.timezoneUsed;
@@ -377,7 +382,7 @@ export async function POST(req: Request) {
       headersForFollowups = r.headers;
     } catch {
       // Fallback to stalker_portal/server/load.php
-      const r = await tryStalkerPortalLoadPhp(origin, mac);
+      const r = await tryStalkerPortalLoadPhp(origin, mac, budget);
       usesLoadPhp = true;
       profileJson = r.profileJson;
       accountJson = r.accountJson;
@@ -432,7 +437,8 @@ export async function POST(req: Request) {
               ...headersForFollowups,
               Cookie: cookieHeader,
             },
-            timeoutMs: 15000,
+            timeoutMs: budget.left(15000),
+            maxBytes: MAX_LIST_BYTES,
           });
 
           if (resAll.ok) {

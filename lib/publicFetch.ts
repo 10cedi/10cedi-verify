@@ -69,6 +69,10 @@ export function isPrivateAddress(address: string): boolean {
     return g[5] === 0 && g[6] === 0 ? true : embedded();
   }
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return embedded(); // NAT64
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // NAT64 for a local network
+  if (g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0) return embedded(); // IPv4-translated
+  if (g[0] === 0x2002) return isPrivateIpv4Parts(g[1] >> 8, g[1] & 0xff, g[2] >> 8); // 6to4 wraps an IPv4 address
+  if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo tunnels to an IPv4 address
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique local
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast
@@ -94,28 +98,43 @@ function allowedPrivateHosts(): string[] {
     .filter(Boolean);
 }
 
-/**
- * Refuses a host that is on a private network. A name that cannot be found is let through,
- * so the request itself fails and says so in the usual words.
- */
-export async function assertPublicHost(hostname: string): Promise<void> {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host && allowedPrivateHosts().includes(host)) return;
-  if (!host || host === "localhost" || host.endsWith(".localhost")) throw new PrivateAddressError();
+/** True when the host is named in CHECK_ALLOW_PRIVATE_HOSTS. */
+function isAllowedPrivateHost(host: string): boolean {
+  return Boolean(host) && allowedPrivateHosts().includes(host);
+}
 
-  const literal = isIP(host);
-  let found: { address: string }[];
-  if (literal) {
-    found = [{ address: host }];
-  } else {
-    try {
-      found = await lookup(host, { all: true });
-    } catch {
-      return;
-    }
-  }
-  // One private answer is enough to refuse, as for images.
-  if (found.some((a) => isPrivateAddress(a.address))) throw new PrivateAddressError();
+/**
+ * Refuses an address written as numbers, or the name "localhost", when it is on a private network.
+ * Other names are judged by checkedLookup at the moment of connecting.
+ */
+export function assertPublicLiteral(hostname: string): void {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (isAllowedPrivateHost(host)) return;
+  if (!host || host === "localhost" || host.endsWith(".localhost")) throw new PrivateAddressError();
+  if (isIP(host) && isPrivateAddress(host)) throw new PrivateAddressError();
+}
+
+type LookupDone = (err: Error | null, address?: string | { address: string; family: number }[], family?: number) => void;
+
+/**
+ * Stands in for Node's own name lookup when a login check connects. The connection can only go to an
+ * address handed over here, and every address is checked first, so there is no second lookup that a
+ * server could answer differently. A name that cannot be found fails here too, in the usual words.
+ */
+export function checkedLookup(hostname: string, options: unknown, done?: LookupDone): void {
+  const callback = (typeof options === "function" ? options : done) as LookupDone;
+  const wantsAll = typeof options === "object" && options !== null && (options as { all?: boolean }).all === true;
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  lookup(host, { all: true }).then(
+    (found) => {
+      if (!found.length) return callback(Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND" }));
+      // One private answer is enough to refuse, as for images.
+      if (!isAllowedPrivateHost(host) && found.some((a) => isPrivateAddress(a.address))) return callback(new PrivateAddressError());
+      if (wantsAll) callback(null, found);
+      else callback(null, found[0].address, found[0].family);
+    },
+    (e: unknown) => callback(e instanceof Error ? e : new Error("Lookup failed."))
+  );
 }
 
 async function resolvePublicAddress(hostname: string): Promise<{ address: string; family: number }> {

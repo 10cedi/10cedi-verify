@@ -15,9 +15,13 @@ export default function VerifyClient() {
     // with a slash too, but a browser reads them as another website.
     const v = sp.get("returnTo") || "/";
     if (typeof window === "undefined") return "/";
+    const here = window.location.origin;
     try {
-      const u = new URL(v, window.location.origin);
-      return u.origin === window.location.origin ? `${u.pathname}${u.search}${u.hash}` : "/";
+      const u = new URL(v, here);
+      const path = `${u.pathname}${u.search}${u.hash}`;
+      // "/.//example.com" is on this site as written, but its path is "//example.com", which is not.
+      // So the path that will be used is read once more, the way the browser will read it.
+      return u.origin === here && !path.startsWith("//") && !path.includes("\\") && new URL(path, here).origin === here ? path : "/";
     } catch {
       return "/";
     }

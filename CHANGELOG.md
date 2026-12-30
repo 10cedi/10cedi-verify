@@ -16,6 +16,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Lines not used**: Bulk import lists the lines that look like logins but could not be used, with the reason for each
 - **Tests for Bulk import**: 24 browser tests cover reading a list, checking it in one go and keeping it
 
+### Security
+
+From the security check of 2026-12-30. Each item has a test in `tests/browser/test_edges.py`.
+
+- **Checks connect only to the address that was judged**: A login check or channel list looked a server's name up twice, once to see that it was not a private address and once to connect. A name that changed its answer in between reached the private network, and up to 120 characters of what was there came back in the error. There is now one lookup, and the connection can only go to an address from it. A name that cannot be found is no longer let through, and more IPv6 forms that wrap an IPv4 address are recognised
+- **Answers have a size limit and a real time limit**: A server could send an answer that never ended, or one packed small that unpacked huge, and fill the memory. It could also send an answer a byte at a time and hold a check open, because the time limit stopped once the first part arrived. Reading now stops at 8 MB (32 MB for a full channel list), and the time limit covers the whole answer. A Stalker check or channel list as a whole ends within 50 seconds
+- **The human check page only returns to this site**: `/verify?returnTo=/.//example.com` passed the test for "a page on this site" and then opened the other website
+- **"Load all channels" cannot be turned into a flood**: A portal that claimed a million channels was asked for 200 pages, and could redirect each request to someone else's website. Page requests no longer follow a redirect to another host, the list stops at the first empty page, and it shares the 50 second limit
+- **The logo loader needs the human check**: `/api/image` fetched a picture for anyone who asked
+- **A lost secret closes the site instead of opening it**: With no `HUMAN_COOKIE_SECRET`, every check was allowed without the human check. A production build now refuses checks until the secret is back. `SKIP_HUMAN_VERIFICATION=1` runs a private copy without the human check on purpose; `npm run dev` needs neither
+- **The human check's pass belongs to one network**: The pass was only a signed time, so a copy of it worked from anywhere until it ran out. It now also records the network it was given to (the whole IPv4 address, or the first half of an IPv6 address) and is refused from any other. Changing network means passing the human check once more. Passes handed out before this change stop working
+- **Content policy and referrer policy**: Pages may load scripts only from this site and Cloudflare's human check, and may connect and load pictures only from this site, so a page cannot send saved logins elsewhere. Other websites opened from the site learn its name at most
+- **Formulas hidden behind a quote**: In Copy results, a server's value such as `"=HYPERLINK(…)"` was not marked as text, because only its first character was looked at
+- **Plainer errors from the human check**: `/api/verify-human` no longer names a missing setting in its answer
+
 ### Fixed
 
 - **Interrupted runs no longer fail good logins**: When a bulk run was stopped, or the human check ran out, a login whose answer was still arriving could be marked "Failed, Check failed." and was never checked again. It now stays "Not checked" and is checked when the run carries on

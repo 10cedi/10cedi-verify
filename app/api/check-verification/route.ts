@@ -19,4 +19,4 @@ export async function GET(req: Request) {
   }
 }
 
-export const runtime = "edge";
+// Runs where the checks themselves run, so both read the visitor's network address the same way.

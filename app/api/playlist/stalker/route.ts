@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { describeFetchError, fetchWithTimeout, safeJson } from "@/lib/http";
+import { describeFetchError, fetchWithTimeout, safeJson, timeBudget, type TimeBudget } from "@/lib/http";
 import { normalizeMac, normalizeStalkerUrl } from "@/lib/validation";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_PLAYLIST_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
 import { isHumanVerified } from "@/lib/humanVerification";
@@ -9,6 +9,10 @@ const NO_STORE_HEADERS = {
 } as const;
 
 const rateLimiter = createInMemoryRateLimiter(RATE_WINDOW_MS, RATE_MAX_PLAYLIST_PER_WINDOW);
+
+// Every request of one channel list shares LIST_BUDGET_MS. A long list that is not finished by then is sent as far as it got.
+export const maxDuration = 60;
+const LIST_BUDGET_MS = 50_000;
 
 function requireClient(req: Request): Response | null {
   const v = req.headers.get("x-zonenew-client");
@@ -92,7 +96,7 @@ type StalkerChannelPayload = {
   tv_genre_logo?: unknown;
 };
 
-async function tryPortalPhp(baseUrl: string, mac: string) {
+async function tryPortalPhp(baseUrl: string, mac: string, budget: TimeBudget) {
   // Authenticate via portal.php handshake and return headers for follow-up calls.
   const handshakeUrl = `${baseUrl}/portal.php?type=stb&action=handshake&JsHttpRequest=1-xml`;
   const cookies = {
@@ -109,7 +113,7 @@ async function tryPortalPhp(baseUrl: string, mac: string) {
         .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
         .join("; "),
     },
-    timeoutMs: 15000,
+    timeoutMs: budget.left(15000),
   });
 
   if (!res.ok) throw new Error(`Handshake failed (HTTP ${res.status}).`);
@@ -133,7 +137,7 @@ async function tryPortalPhp(baseUrl: string, mac: string) {
   return { baseUrl, headers };
 }
 
-async function tryStalkerPortalLoadPhp(origin: string, mac: string) {
+async function tryStalkerPortalLoadPhp(origin: string, mac: string, budget: TimeBudget) {
   // Some portals only expose the Stalker API under /stalker_portal/server/load.php.
   // This function performs a compatible handshake and returns usable headers.
   const baseUrl = origin;
@@ -153,7 +157,7 @@ async function tryStalkerPortalLoadPhp(origin: string, mac: string) {
         .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
         .join("; "),
     },
-    timeoutMs: 15000,
+    timeoutMs: budget.left(15000),
   });
 
   if (!res.ok) throw new Error(`Handshake failed (HTTP ${res.status}).`);
@@ -248,13 +252,14 @@ export async function POST(req: Request) {
 
     let headers: Record<string, string> | null = null;
     let baseUrlUsed: string = portalBase;
+    const budget = timeBudget(LIST_BUDGET_MS);
 
     try {
-      const r = await tryPortalPhp(portalBase, mac);
+      const r = await tryPortalPhp(portalBase, mac, budget);
       headers = r.headers;
       baseUrlUsed = r.baseUrl;
     } catch {
-      const r = await tryStalkerPortalLoadPhp(origin, mac);
+      const r = await tryStalkerPortalLoadPhp(origin, mac, budget);
       headers = r.headers;
       baseUrlUsed = r.baseUrl;
     }
@@ -268,7 +273,7 @@ export async function POST(req: Request) {
 
     let genresPayload: unknown = null;
     for (const u of genreUrls) {
-      const res = await fetchWithTimeout(u, { headers, timeoutMs: 20000 });
+      const res = await fetchWithTimeout(u, { headers, timeoutMs: budget.left(20000) });
       if (res.ok) {
         genresPayload = await safeJson(res);
         break;
@@ -295,7 +300,7 @@ export async function POST(req: Request) {
       const MAX_CHANNELS = 15000;
       const CONCURRENCY = 6;
 
-      const fetchPage = async (p: number): Promise<{ chans: StalkerChannel[]; hasMore: boolean; totalItems?: number; perPage?: number }> => {
+      const fetchPage = async (p: number): Promise<{ chans: StalkerChannel[]; answered: boolean; hasMore: boolean; totalItems?: number; perPage?: number }> => {
         const listUrls = [
           `${portalBase}/portal.php?type=itv&action=get_ordered_list&genre=${encodeURIComponent(genreId)}&p=${p}&JsHttpRequest=1-xml`,
           `${origin}/stalker_portal/server/load.php?type=itv&action=get_ordered_list&genre=${encodeURIComponent(genreId)}&p=${p}&JsHttpRequest=1-xml`,
@@ -303,7 +308,8 @@ export async function POST(req: Request) {
 
         let listPayload: unknown = null;
         for (const u of listUrls) {
-          const res = await fetchWithTimeout(u, { headers, timeoutMs: 25000 });
+          if (budget.spent()) break;
+          const res = await fetchWithTimeout(u, { headers, timeoutMs: budget.left(25000), sameHost: true });
           if (res.ok) {
             listPayload = await safeJson(res);
             break;
@@ -345,6 +351,8 @@ export async function POST(req: Request) {
 
         return {
           chans: out,
+          // False when no address gave a usable answer. That page is skipped; it does not end the list.
+          answered: listPayload !== null,
           hasMore: more,
           totalItems: Number.isFinite(totalItems) ? totalItems : undefined,
           perPage: Number.isFinite(perPage) ? perPage : undefined,
@@ -381,6 +389,9 @@ export async function POST(req: Request) {
             if (allChans.length >= MAX_CHANNELS) break;
           }
         };
+        // Set by the first page that answers with no channels: the portal has run out, whatever total it claimed.
+        // A repeated page does not count, because many portals send the first page for both p=0 and p=1.
+        let ended = false;
 
         // Always fetch page 0 first to discover totals/per-page if available.
         const first = await fetchPage(0);
@@ -399,15 +410,18 @@ export async function POST(req: Request) {
           if (plannedPages > 1) {
             const pages = Array.from({ length: plannedPages - 1 }, (_, i) => i + 1);
             await runPool(pages, CONCURRENCY, async (p) => {
-              if (allChans.length >= MAX_CHANNELS) return;
+              if (ended || budget.spent() || allChans.length >= MAX_CHANNELS) return;
               const r = await fetchPage(p);
-              if (r.chans.length === 0) return;
+              if (r.chans.length === 0) {
+                if (r.answered) ended = true;
+                return;
+              }
               add(r.chans);
             });
           } else if (first.hasMore) {
             // Fallback when totals are missing or unreliable: sequential until empty.
             for (let p = 1; p < MAX_PAGES; p++) {
-              if (allChans.length >= MAX_CHANNELS) break;
+              if (budget.spent() || allChans.length >= MAX_CHANNELS) break;
               const r = await fetchPage(p);
               if (r.chans.length === 0) break;
               add(r.chans);

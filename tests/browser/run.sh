@@ -23,11 +23,14 @@ fi
 
 # stub-cloudflare.js stands in for Cloudflare's answer and for a public website. It is loaded into the test servers only.
 # Login checks refuse private addresses. The fake IPTV server is one, so the test servers are told that "localhost" is allowed.
+# The first server has no human check on purpose, which a production build only accepts with SKIP_HUMAN_VERIFICATION=1.
 start() { # $1 = fake IPTV server to use
   node "$T/$1" & PIDS+=($!)
-  (cd "$ROOT" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost exec $NEXT start -p 3201 >"$T/.server-a.log" 2>&1) & PIDS+=($!)
+  (cd "$ROOT" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost,alt.test SKIP_HUMAN_VERIFICATION=1 exec $NEXT start -p 3201 >"$T/.server-a.log" 2>&1) & PIDS+=($!)
   (cd "$W" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost HUMAN_COOKIE_SECRET=test-secret TURNSTILE_SECRET_KEY=x TURNSTILE_ALLOWED_HOSTNAMES=localhost exec $NEXT start -p 3202 >"$T/.server-b.log" 2>&1) & PIDS+=($!)
-  wait_for 4001; wait_for 3201; wait_for 3202
+  # A live site that has lost its secret: no secret, and nothing that says the human check is off on purpose.
+  (cd "$ROOT" && CHECK_ALLOW_PRIVATE_HOSTS=localhost exec $NEXT start -p 3203 >"$T/.server-c.log" 2>&1) & PIDS+=($!)
+  wait_for 4001; wait_for 3201; wait_for 3202; wait_for 3203
 }
 run() { # $1 = test file, then its groups, run side by side
   local f=$1 tests=(); shift
