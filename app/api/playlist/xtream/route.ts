@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchWithTimeout, safeJson } from "@/lib/http";
+import { safeLogDetails } from "@/lib/log";
 import { normalizeUrl } from "@/lib/validation";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_PLAYLIST_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
 import { isHumanVerified } from "@/lib/humanVerification";
@@ -192,7 +193,7 @@ export async function POST(req: Request) {
       });
     } catch (e: unknown) {
       const { message, causeCode } = describeFetchError(e);
-      console.error("XTREAM_CATEGORIES_FETCH_ERROR", requestId, { apiUrl, message, causeCode, raw: e });
+      console.error("XTREAM_CATEGORIES_FETCH_ERROR", requestId, safeLogDetails(e, url));
       return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 502, headers: NO_STORE_HEADERS });
     }
 
@@ -247,7 +248,7 @@ export async function POST(req: Request) {
         });
       } catch (e: unknown) {
         const { message, causeCode } = describeFetchError(e);
-        console.error("XTREAM_STREAMS_FETCH_ERROR", requestId, { apiUrl, message, causeCode, raw: e });
+        console.error("XTREAM_STREAMS_FETCH_ERROR", requestId, safeLogDetails(e, url));
         return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 502, headers: NO_STORE_HEADERS });
       }
 
@@ -288,7 +289,7 @@ export async function POST(req: Request) {
     );
   } catch (e: unknown) {
     const { message, causeCode } = describeFetchError(e);
-    console.error("XTREAM_PLAYLIST_ROUTE_ERROR", requestId, { message, causeCode, raw: e });
+    console.error("XTREAM_PLAYLIST_ROUTE_ERROR", requestId, safeLogDetails(e));
     return NextResponse.json({ requestId, ok: false, error: message, causeCode }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }

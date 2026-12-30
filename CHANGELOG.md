@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Privacy
+
+- **Logins stay out of the logs**: Xtream checks no longer write the username and password to the server logs
+
 ### Stalker checks
 
 - **Dead logins fail**: A Stalker login with no expiry date and no channels now counts as failed instead of working
