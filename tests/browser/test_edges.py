@@ -113,6 +113,12 @@ with sync_playwright() as p:
             pg=new(); pg.route('**/api/check/**',lambda r:None); login(pg); expect(pg.get_by_role('button',name='Checking…')).to_be_visible(); pg.goto(A+'/#bulk')
             expect(pg.locator('.toast')).to_contain_text('still running'); assert pg.locator('#importBox').count()==0 and vals(pg,'Username')==['bob']
         check('#bulk during a check leaves the page where it is and says why',p17)
+        def p18():
+            pg=new(); key(pg,STB); pg.goto(A+'/#single'); pg.wait_for_timeout(300); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v
+            key(pg,LINK); pg.goto(A+'/#single'); pg.wait_for_timeout(300); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
+            pg.goto(A+'/#bulk'); pg.wait_for_timeout(300); key(pg,LINK); pg.goto(A+'/#bulk'); pg.wait_for_timeout(300); assert pg.locator('#importBox').input_value()==LINK
+            pg.goto(A+'/#single'); pg.wait_for_timeout(300); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
+        check('#single and #bulk keep a login that was pasted just before they arrive',p18)
         def sv():
             pg=new(); bulk(pg,[('a','pw'),('b','no'),('old','pw')]); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible(); pg.get_by_role('button',name=re.compile('^Failed')).click(); pg.get_by_role('button',name='Save to Mac').click()
             d=json.loads(pg.evaluate("atob(__link.split('data=')[1].replace(/-/g,'+').replace(/_/g,'/'))")); return [(l['username'],l['status'],l['reason'],l['expires']) for l in d['logins']]
