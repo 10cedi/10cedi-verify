@@ -32,9 +32,10 @@ function expires(t: number | null): string | null {
 /**
  * Leaves out rows that were never checked: the ones still waiting, and lines that are not a login.
  * Tags belong to a single check. Bulk checks do not load channel groups, so they have none.
+ * `portalUrl` is the portal of every Stalker row that does not name its own.
  */
 export function savedLogins(rows: BulkRowResult[], portalUrl: string, tags: string[] = []): SavedLogin[] {
-  return rows.flatMap(({ input, result: r }): SavedLogin[] => {
+  return rows.flatMap(({ input, portal, result: r }): SavedLogin[] => {
     const status = rowStatus(r);
     if (status === "pending") return [];
     const checked = {
@@ -47,7 +48,7 @@ export function savedLogins(rows: BulkRowResult[], portalUrl: string, tags: stri
       tags,
     };
     try {
-      if (isStalkerResult(r)) return [{ type: "stalker", portalUrl, mac: normalizeMac(input), ...checked }];
+      if (isStalkerResult(r)) return [{ type: "stalker", portalUrl: portal ?? portalUrl, mac: normalizeMac(input), ...checked }];
       const { url, username, password } = parseXtreamFromUrlLine(input);
       return [{ type: "xtream", server: url, username, password, loginLink: input, ...checked }];
     } catch {
@@ -55,6 +56,9 @@ export function savedLogins(rows: BulkRowResult[], portalUrl: string, tags: stri
     }
   });
 }
+
+/** A link holds this many logins comfortably. A longer list is handed over as a file. */
+export const LINK_MAX_LOGINS = 50;
 
 /** The logins travel inside the link, so they go straight to the app and never to a server. */
 export function appLink(data: string): string {

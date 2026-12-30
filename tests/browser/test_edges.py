@@ -220,7 +220,7 @@ with sync_playwright() as p:
         def f3b():
             pg=tpage(); done=interrupt(pg); n=len(pg.asked); pg.locator('#lines').fill(S+'/get.php?username=other&password=pw')
             pg.evaluate(f"__t('good{time.time()}y')"); expect(pg.get_by_text('you can check logins now')).to_be_visible(); pg.wait_for_timeout(1500); assert len(pg.asked)==n,(n,len(pg.asked))
-            pg=tpage(); interrupt(pg); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('Quick human check')).to_be_visible(); pg.evaluate(f"__t('good{time.time()}z')"); expect(pg.get_by_text('Carrying on with the rest')).to_be_visible(); expect(pg.get_by_text('12 of 12',exact=True)).to_be_visible(timeout=20000)
+            pg=tpage(); interrupt(pg); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('Quick human check')).to_be_visible(); expect(pg.get_by_role('button',name='Check all')).to_be_enabled(); pg.evaluate(f"__t('good{time.time()}z')"); expect(pg.get_by_text('Carrying on with the rest')).to_be_visible(); expect(pg.get_by_text('12 of 12',exact=True)).to_be_visible(timeout=20000)
         check('3. it does not carry on if the list was changed; a new run stopped by the check carries on too',f3b)
         def f4():
             pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible()

@@ -23,7 +23,7 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{
   if(g('password')!=='pw'&&g('password')!=='p@ss+w rd')return J({user_info:{auth:0}});
   if(a==='get_live_categories')return J(Array.from({length:30},(_,i)=>({category_id:String(i+1),category_name:i==0?'News':i==1?'Sport':g('username')==='tags'&&i>1&&i<9?['UK | 24/7 Movies','24-7 Shows','²⁴/⁷ Kids','News','UK | Sport 2024','Channel 247','24x7 Music'][i-2]:'Cat '+(i+1)})));
   if(a==='get_live_streams'){const c=g('category_id');return J(c==='1'?Array.from({length:20000},(_,i)=>({stream_id:i+1,name:'Chan '+(i+1),category_id:c})):[{stream_id:1,name:'<img src=x onerror="document.title=\'XSS\'">',stream_icon:'http://pub.test:4001/logo.png',category_id:c},{stream_id:2,name:'BBC One',stream_icon:'http://pub.test:4001/logo.svg',category_id:c}])}
-  const exp=n==='today'?fut(0.01):n==='tomorrow'?fut(1.2):n==='forever'?null:n==='old'?fut(-5):n==='soon'?fut(5):fut(45);
+  const exp=n==='today'?fut(0.01):n==='tomorrow'?fut(1):n==='forever'?null:n==='old'?fut(-5):n==='soon'?fut(5):fut(45);
   const send=()=>J({user_info:{auth:1,status:n==='old'?'Expired':'Active',exp_date:exp,max_connections:'2',active_cons:n==='full'?'2':'1'},server_info:{url:'real.example',port:'8080',timezone:'Europe/London'}});
   return n.startsWith('slow')?setTimeout(send,3000):send();}
  if(P.endsWith('/portal.php')){const a=g('action'),mac=decodeURIComponent(q.headers.cookie||'');const bad=mac.includes('00:00:00:00:00:00');
