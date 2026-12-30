@@ -933,6 +933,40 @@ textarea[data-state="valid"] {
   white-space: nowrap;
 }
 
+.chipPair {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.chipPair .chip:not(:last-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.chips .tagBtn {
+  flex: none;
+  width: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.tagBtn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #0b0b0b;
+}
+
+.tagRow {
+  align-items: center;
+}
+
+.tagRow .chip {
+  border-color: var(--accent);
+}
+
 .channelTools {
   display: flex;
   flex-wrap: wrap;

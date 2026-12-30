@@ -47,7 +47,7 @@ with sync_playwright() as p:
         check('empty form shows errors',empty)
         def ok():
             pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); expect(pg.locator('.giant')).to_have_text('45'); expect(pg.get_by_text('1 of 2')).to_be_visible()
-            pg.get_by_role('button',name='News').click(); expect(pg.get_by_text('3000 in News')).to_be_visible(); n=pg.locator('.channel').count(); assert n<100,n
+            pg.get_by_role('button',name='News',exact=True).click(); expect(pg.get_by_text('3000 in News')).to_be_visible(); n=pg.locator('.channel').count(); assert n<100,n
             pg.get_by_label('Search channels').fill('chan 2999'); expect(pg.get_by_text('1 in News')).to_be_visible()
             h=pg.locator('a[title="Play in IINA"]').first.get_attribute('href'); assert 'live%2Fbob%2Fpw%2F2999.ts' in h,h
             pg.get_by_role('button',name='Copy result').click(); expect(pg.locator('.toast')).to_contain_text('Copied'); assert 'bob' in pg.evaluate('navigator.clipboard.readText()')
@@ -69,7 +69,7 @@ with sync_playwright() as p:
         def st(mac):
             pg=new(); pg.get_by_role('button',name='Stalker (MAC)').click(); pg.get_by_label('Portal URL').fill(S); pg.get_by_label('MAC').fill(mac); pg.get_by_role('button',name='Check',exact=True).click(); return pg
         def s1():
-            pg=st('00:1A:79:AA:BB:CC'); expect(pg.get_by_text('1 Jun 2027')).to_be_visible(); pg.get_by_role('button',name='Movies').click(); expect(pg.get_by_text('Film B')).to_be_visible()
+            pg=st('00:1A:79:AA:BB:CC'); expect(pg.get_by_text('1 Jun 2027')).to_be_visible(); pg.get_by_role('button',name='Movies',exact=True).click(); expect(pg.get_by_text('Film B')).to_be_visible()
         check('Stalker login and channels',s1)
         def s2(): expect(st('000000000000').get_by_text('no expiry date and no channels')).to_be_visible()
         check('Stalker login that is empty fails',s2)

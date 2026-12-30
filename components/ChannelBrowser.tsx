@@ -1,6 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { canTag } from "@/lib/macApp";
 import { detectPlayer, type Player } from "@/lib/player";
 
 export type Group = { id: string; name: string };
@@ -57,6 +58,8 @@ export default function ChannelBrowser({
   channels,
   busy,
   waiting = false,
+  tags,
+  onTag,
   onPick,
   streamUrl,
   onCopy,
@@ -68,6 +71,10 @@ export default function ChannelBrowser({
   busy: boolean;
   /** The channel list limit was reached and the request is waiting to go again. */
   waiting?: boolean;
+  /** Names of the groups marked as tags for Save to Mac. */
+  tags: string[];
+  /** Marks or unmarks a group. Left out where Save to Mac is not offered. */
+  onTag?: (name: string) => void;
   onPick: (id: string) => void;
   streamUrl?: (channelId: string) => string;
   onCopy?: (url: string) => void;
@@ -107,12 +114,33 @@ export default function ChannelBrowser({
         ) : null}
         <div className="chips" role="group" aria-label={plural}>
           {shownGroups.map((g) => (
-            <button key={g.id} type="button" className="btn chip" aria-pressed={g.id === groupId} onClick={() => onPick(g.id)} disabled={busy}>
-              {g.name}
-            </button>
+            <span key={g.id} className="chipPair">
+              <button type="button" className="btn chip" aria-pressed={g.id === groupId} onClick={() => onPick(g.id)} disabled={busy}>
+                {g.name}
+              </button>
+              {onTag && canTag(g.name) ? (
+                <button type="button" className="btn tagBtn" aria-pressed={tags.includes(g.name)} aria-label={`Tag ${g.name}`} title={tags.includes(g.name) ? "Remove tag" : "Send as a tag with Save to Mac"} onClick={() => onTag(g.name)}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 3h9l9 9-9 9-9-9z" />
+                    <path d="M7.5 7.5h.01" />
+                  </svg>
+                </button>
+              ) : null}
+            </span>
           ))}
           {shownGroups.length === 0 ? <span className="muted">No {plural} match.</span> : null}
         </div>
+
+        {onTag && tags.length > 0 ? (
+          <div className="chips tagRow" role="group" aria-label="Tags for Save to Mac">
+            <span className="muted">Tags</span>
+            {tags.map((name) => (
+              <button key={name} type="button" className="btn chip" aria-label={`Remove tag ${name}`} onClick={() => onTag(name)}>
+                {name} <span aria-hidden="true">×</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         {!group ? (
           <p className="muted">Pick a {word} to see its channels.</p>

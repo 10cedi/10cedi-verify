@@ -27,7 +27,8 @@ The app has to register the `cedicheck` link type and the `.cedicheck` file type
       "expires": "2027-06-01",
       "maxConnections": 2,
       "connectionsInUse": 1,
-      "timezone": "Europe/London"
+      "timezone": "Europe/London",
+      "tags": ["UK | Sports", "UK | News"]
     },
     {
       "type": "stalker",
@@ -38,7 +39,8 @@ The app has to register the `cedicheck` link type and the `.cedicheck` file type
       "expires": "never",
       "maxConnections": null,
       "connectionsInUse": null,
-      "timezone": null
+      "timezone": null,
+      "tags": []
     }
   ]
 }
@@ -48,5 +50,8 @@ The app has to register the `cedicheck` link type and the `.cedicheck` file type
 - `reason` says why a login failed, in the words the page shows, and is `null` for a working one. Some reasons are about the login, such as `Wrong username or password.` or `Expired`. Others are temporary, such as `Request timed out. Try again.` or `Too many requests.`, and do not mean the login is dead. The wording can change and can come from the server being checked, so treat a reason you don't recognise as unknown.
 - `expires` is a UTC date, `never`, or `null` when the server did not say.
 - `checkedAt` and every field from `expires` on can be `null`.
+- `tags` lists the channel groups (Xtream categories or Stalker genres) marked as tags after a single check. Each name appears once, as the server gives it apart from spaces at either end, so tidying names and matching them to saved tags is up to the app. The names come from the server being checked, so treat them as untrusted text.
+- `tags` is always there. It is empty when nothing was marked, for a failed check, and for every login in a bulk check, because bulk checks do not load channel groups.
+- 24/7 groups cannot be marked, so they are never sent.
 - Rows that were not checked are left out. That covers a bulk run stopped early and lines that are not valid logins.
-- Channels and channel groups are never sent.
+- Channels are never sent, and neither are channel groups that were not marked.

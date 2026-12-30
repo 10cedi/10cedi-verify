@@ -15,15 +15,25 @@ export type SavedLogin = (
   maxConnections: number | null;
   connectionsInUse: number | null;
   timezone: string | null;
+  /** Names of the channel groups marked as tags, as the server gives them. */
+  tags: string[];
 };
+
+/** 24/7 groups loop one show or film all day, so they say nothing useful about a login. Also finds 24-7, 24x7, 247 and ²⁴/⁷. */
+export function canTag(group: string): boolean {
+  return !/(?<!\d)24\s*h?[^\p{L}\d]{0,3}x?\s*7(?!\d)/iu.test(group.normalize("NFKC"));
+}
 
 function expires(t: number | null): string | null {
   if (t === null) return null;
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : "never";
 }
 
-/** Leaves out rows that were never checked: the ones still waiting, and lines that are not a login. */
-export function savedLogins(rows: BulkRowResult[], portalUrl: string): SavedLogin[] {
+/**
+ * Leaves out rows that were never checked: the ones still waiting, and lines that are not a login.
+ * Tags belong to a single check. Bulk checks do not load channel groups, so they have none.
+ */
+export function savedLogins(rows: BulkRowResult[], portalUrl: string, tags: string[] = []): SavedLogin[] {
   return rows.flatMap(({ input, result: r }): SavedLogin[] => {
     const status = rowStatus(r);
     if (status === "pending") return [];
@@ -34,6 +44,7 @@ export function savedLogins(rows: BulkRowResult[], portalUrl: string): SavedLogi
       maxConnections: num(r.maxConnections),
       connectionsInUse: num(r.activeConnections),
       timezone: r.timezone && r.timezone !== "N/A" ? r.timezone : null,
+      tags,
     };
     try {
       if (isStalkerResult(r)) return [{ type: "stalker", portalUrl, mac: normalizeMac(input), ...checked }];
