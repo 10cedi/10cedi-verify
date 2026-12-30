@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Big bulk checks**: The server now allows 120 checks a minute instead of 30, and the page waits and tries again when it reaches the limit, instead of marking good logins as failed
 - **Base64 accents**: Accents and symbols such as é and ₵ now decode correctly
 
+### Single login
+
+- **Paste a whole login**: Pasting an Xtream link, or a Stalker portal address with its MAC address, into the address box fills every field and switches to the right page. The formats are in `docs/paste-a-login.md`
+
 ### Privacy
 
 - **Logins stay out of the logs**: Xtream checks no longer write the username and password to the server logs

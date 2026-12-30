@@ -136,3 +136,46 @@ export function parseXtreamBulkLine(line: string, fallbackUrlOrigin: string): { 
   const { username, password } = parseUserPassLine(trimmed);
   return { url: fallbackUrlOrigin, username, password };
 }
+
+export type PastedLogin =
+  | { mode: "xtream"; url: string; username: string; password: string }
+  | { mode: "stalker"; url: string; mac: string };
+
+/**
+ * Finds the one complete login in pasted text: an Xtream link with a username and password,
+ * or a portal address with a MAC address. Returns null for anything else, including text
+ * that holds several different logins, so the paste can go ahead as normal.
+ */
+export function parsePastedLogin(text: string): PastedLogin | null {
+  const links = new Map<string, PastedLogin>();
+  for (const word of text.split(/\s+/)) {
+    // Drops a label stuck to the front of the link, such as "M3U:http://…".
+    const link = word.slice(Math.max(0, word.search(/https?:\/\//i)));
+    if (!/[?&]username=/i.test(link)) continue;
+    try {
+      const login = parseXtreamFromUrlLine(link);
+      links.set(JSON.stringify(login), { mode: "xtream", ...login });
+    } catch {
+      // not a full login link
+    }
+  }
+  if (links.size > 0) return links.size === 1 ? [...links.values()][0] : null;
+
+  const macs = new Set<string>();
+  const withScheme = new Set<string>();
+  const bare = new Set<string>();
+  for (const word of text.split(/[\s,;|]+/)) {
+    const mac = word.replace(/^mac[:=]/i, "");
+    const start = word.search(/https?:\/\//i);
+    try {
+      if (/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(mac)) macs.add(normalizeMac(mac));
+      else if (start >= 0) withScheme.add(normalizeStalkerUrl(word.slice(start)));
+      else if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(word)) bare.add(normalizeStalkerUrl(word));
+    } catch {
+      // not an address
+    }
+  }
+  const urls = withScheme.size > 0 ? withScheme : bare;
+  if (macs.size !== 1 || urls.size !== 1) return null;
+  return { mode: "stalker", url: [...urls][0], mac: [...macs][0] };
+}

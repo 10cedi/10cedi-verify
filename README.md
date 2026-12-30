@@ -58,6 +58,7 @@ CediCheck is a professional-grade IPTV credential validation tool with advanced 
 ### 🎮 Single Mode
 
 - **One-click credential validation**
+- **Paste a whole login** into the address box to fill every field ([formats](docs/paste-a-login.md))
 - **Playlist viewer** with:
   - Xtream categories + live channels
   - Stalker genres + channels (auto-pagination)
