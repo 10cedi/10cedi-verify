@@ -2,3 +2,4 @@
 .build-*.log
 .server-*.log
 __pycache__/
+*.png
