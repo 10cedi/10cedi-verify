@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Open the right page from the Mac app**: An address ending in `#single` opens Single and one ending in `#bulk` opens Bulk import, with the cursor in the box ready to paste. See `docs/open-from-the-app.md`
 - **Bulk import**: A new tab that takes a pasted list of already-decoded logins (Xtream links and Stalker portals/MACs, mixed) and splits them into ready-to-check batches of 50. It only parses and batches: it does not decode Base64, follow paste.sh links, or check anything. Xtream links are deduped (an account's `m3u` and `m3u_plus` lines collapse to one); Stalker MACs are grouped under each portal and deduped. Each batch has a Copy button and a "Load into checker" button that fills the bulk checker ready to run. Xtream and Stalker never share a batch. See `docs/bulk-import.md`
 
 - **Check all on Bulk import**: One button checks every batch in turn, five logins at a time, into one results table for the whole list, with the same filters, sorting, Copy results and Save to Mac as the Bulk checker. Xtream and Stalker get a table each. Stop pauses, Carry on checks only what is left
