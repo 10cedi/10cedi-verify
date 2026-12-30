@@ -21,6 +21,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="dark" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head>
+        {/* Safari's Add to Dock takes the Dock icon from this file; without it, it draws a plain letter. The icons are full squares
+            with no see-through parts, because macOS rounds the corners. "display" is left out so the web app keeps its toolbar.
+            use-credentials sends the cookie Vercel's bot check sets. Without it, the check can refuse this file. */}
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>

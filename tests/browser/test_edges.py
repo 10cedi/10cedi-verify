@@ -183,6 +183,16 @@ with sync_playwright() as p:
             ai,search,rest=t.split('\n\n# ')[1:4]; assert ai.rstrip().endswith('Disallow: /') and 'Googlebot' in search and search.rstrip().endswith('Allow: /') and 'User-agent: *' in rest and rest.rstrip().endswith('Disallow: /'),t[-400:]
             assert t.count('Content-Signal: search=no, ai-input=no, ai-train=no')==2; return '%d names listed'%t.count('User-agent: ')
         check('robots.txt tells AI bots and everyone else to stay out, and anyone can read it',robots)
+        def dock():
+            # Safari's Add to Dock reads the manifest. A see-through or missing icon there gives a plain letter.
+            for ua in (MAC,'',BOTS['curl']):
+                rq=HOME(ua); r=rq.get(A+'/manifest.webmanifest',max_redirects=0); assert r.status==200 and r.headers['content-type'].startswith('application/manifest+json'),(ua,r.status)
+                m=r.json(); assert m['name']=='CediCheck' and m['scope']=='/' and 'display' not in m,m
+                for src,size in [(i['src'],int(i['sizes'].split('x')[0])) for i in m['icons']]+[('/apple-icon.png',180)]:
+                    r=rq.get(A+src,max_redirects=0); b=r.body(); assert r.status==200 and r.headers['content-type']=='image/png',(ua,src,r.status)
+                    assert b[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(b[16:20],'big')==int.from_bytes(b[20:24],'big')==size and b[25]==2,(src,'must be a square PNG with no transparency')
+            t=HOME(MAC).get(A+'/').text(); assert re.search(r'<link rel="manifest"[^>]*crossorigin="use-credentials"',t,re.I) and 'rel="apple-touch-icon"' in t and 'rel="icon"' in t
+        check('the Dock and Home Screen icons load for anyone, with no redirect',dock)
         def people():
             for name,ua in PEOPLE.items():
                 r=HOME(ua).get(A+'/'); h=r.headers; assert r.status==200 and 'CediCheck' in r.text(),(name,r.status)

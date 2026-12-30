@@ -18,5 +18,6 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   // Everything except robots.txt (bots must be able to read it), the site's own static files and Vercel's own paths.
-  matcher: ["/((?!robots\\.txt$|_next/static/|_next/image|_vercel/|favicon\\.ico$).*)"],
+  // The icons and the manifest are open too: macOS and iPadOS may fetch them without a browser's name when the site is added to the Dock or Home Screen.
+  matcher: ["/((?!robots\\.txt$|_next/static/|_next/image|_vercel/|favicon\\.ico$|manifest\\.webmanifest$|icon\\.svg$|apple-icon\\.png$|icons/app-\\d+\\.png$).*)"],
 };
