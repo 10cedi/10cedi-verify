@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Bulk import**: A new tab that takes a pasted list of already-decoded logins (Xtream links and Stalker portals/MACs, mixed) and splits them into ready-to-check batches of 50. It only parses and batches: it does not decode Base64, follow paste.sh links, or check anything. Xtream links are deduped (an account's `m3u` and `m3u_plus` lines collapse to one); Stalker MACs are grouped under each portal and deduped. Each batch has a Copy button and a "Load into checker" button that fills the bulk checker ready to run. Xtream and Stalker never share a batch. See `docs/bulk-import.md`
+
 ### Fixed
 
 - **Bulk runs carry on**: When the human check runs out in the middle of a bulk run, passing it again carries on with the logins that were not checked yet. Before, the run had to be started again from the top

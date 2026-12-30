@@ -1,4 +1,4 @@
-export type Mode = "xtream" | "stalker" | "base64";
+export type Mode = "xtream" | "stalker" | "base64" | "import";
 export type RunMode = "single" | "bulk";
 export type Base64Operation = "decode" | "encode";
 
