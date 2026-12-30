@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchWithTimeout, safeJson } from "@/lib/http";
+import { safeLogDetails } from "@/lib/log";
 import { normalizeUrl, parsePortFromOrigin } from "@/lib/validation";
 import {
   createInMemoryRateLimiter,
@@ -265,10 +266,6 @@ export async function POST(req: Request) {
 
     const apiUrl = `${baseUrl.replace(/\/+$/, "")}/player_api.php?${qs.toString()}`;
 
-    // Debug visibility: log the exact outgoing URL so it can be diffed
-    // against a working manual/browser request if issues recur.
-    console.log("XTREAM_REQUEST", requestId, apiUrl);
-
     let res: Response;
     try {
       res = await fetchWithTimeout(apiUrl, {
@@ -280,12 +277,7 @@ export async function POST(req: Request) {
       });
     } catch (e: unknown) {
       const { message, causeCode } = describeFetchError(e);
-      console.error("XTREAM_FETCH_ERROR", requestId, {
-        apiUrl,
-        message,
-        causeCode,
-        raw: e,
-      });
+      console.error("XTREAM_FETCH_ERROR", requestId, safeLogDetails(e, baseUrl));
       return NextResponse.json(
         { requestId, ok: false, error: message, causeCode },
         { status: 502, headers: NO_STORE_HEADERS },
@@ -310,7 +302,7 @@ export async function POST(req: Request) {
     try {
       json = await safeJson(res);
     } catch (e: unknown) {
-      console.error("XTREAM_JSON_ERROR", requestId, e);
+      console.error("XTREAM_JSON_ERROR", requestId, safeLogDetails(e, baseUrl));
       return NextResponse.json(
         {
           requestId,
@@ -373,7 +365,7 @@ export async function POST(req: Request) {
     );
   } catch (e: unknown) {
     const { message, causeCode } = describeFetchError(e);
-    console.error("XTREAM_ROUTE_ERROR", requestId, { message, causeCode, raw: e });
+    console.error("XTREAM_ROUTE_ERROR", requestId, safeLogDetails(e));
     return NextResponse.json(
       { requestId, ok: false, error: message, causeCode },
       { status: 500, headers: NO_STORE_HEADERS },
