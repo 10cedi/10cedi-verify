@@ -25,6 +25,7 @@ import {
   parsePastedLogin,
   parseXtreamFromUrlLine,
 } from "@/lib/validation";
+import { postCheck } from "@/lib/postCheck";
 
 type PlaylistPrefs = {
   xtream: Record<string, { lastCategoryId?: string }>;
@@ -82,6 +83,8 @@ export default function HomePage() {
   const [base64Operation, setBase64Operation] = useState<Base64Operation>("decode");
 
   const [busy, setBusy] = useState(false);
+  // True while a check is held back by the limit on checks per minute.
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string>("");
 
   const [singleResult, setSingleResult] = useState<CheckResult>(emptyResult());
@@ -634,20 +637,17 @@ export default function HomePage() {
     
     // Step 3: Decode
     let decoded: string;
+    let binary: string;
     try {
-      decoded = atob(normalized);
+      binary = atob(normalized);
     } catch {
-      // Try with UTF-8 decoding for non-ASCII
-      try {
-        const binary = atob(normalized);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        decoded = new TextDecoder().decode(bytes);
-      } catch (e) {
-        throw new Error("Invalid Base64 string - extraction found: " + extractedBase64.slice(0, 20) + "...");
-      }
+      throw new Error("Invalid Base64 string - extraction found: " + extractedBase64.slice(0, 20) + "...");
+    }
+    try {
+      decoded = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+    } catch {
+      // Not UTF-8, so show each byte as one character.
+      decoded = binary;
     }
     
     // Step 4: Extract URLs from decoded content
@@ -1257,11 +1257,7 @@ export default function HomePage() {
         const link = new URLSearchParams({ username, password, type: "m3u_plus" });
         setCheckedLogin({ input: `${url}/get.php?${link}`, portalUrl: "" });
 
-        const res = await fetch("/api/check/xtream", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-          body: JSON.stringify({ url, username, password }),
-        });
+        const res = await postCheck("xtream", { url, username, password }, setWaiting);
         const json: unknown = await res.json().catch(() => ({}));
         const obj = asObj(json);
         if (handleMaybeVerifyRequired(res, obj)) return;
@@ -1285,11 +1281,7 @@ export default function HomePage() {
         const mac = normalizeMac(stalkerSingle.mac);
         setCheckedLogin({ input: mac, portalUrl: url });
 
-        const res = await fetch("/api/check/stalker", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-          body: JSON.stringify({ url, mac }),
-        });
+        const res = await postCheck("stalker", { url, mac }, setWaiting);
         const json: unknown = await res.json().catch(() => ({}));
         const obj = asObj(json);
         if (handleMaybeVerifyRequired(res, obj)) return;
@@ -1314,6 +1306,7 @@ export default function HomePage() {
       setFailure({ mode, reason: errMsg(e) });
       setCheckedAt(Date.now());
     } finally {
+      setWaiting(false);
       setBusy(false);
     }
   }
@@ -1382,12 +1375,7 @@ export default function HomePage() {
           if (signal.aborted) return;
 
           try {
-            const res = await fetch("/api/check/xtream", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-              body: JSON.stringify({ url: item.url, username: item.username, password: item.password }),
-              signal,
-            });
+            const res = await postCheck("xtream", { url: item.url, username: item.username, password: item.password }, setWaiting, signal);
 
             const json: unknown = await res.json().catch(() => ({}));
             const jsonObj = asObj(json);
@@ -1530,12 +1518,7 @@ export default function HomePage() {
           if (signal.aborted) return;
 
           try {
-            const res = await fetch("/api/check/stalker", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-              body: JSON.stringify({ url, mac: item.mac }),
-              signal,
-            });
+            const res = await postCheck("stalker", { url, mac: item.mac }, setWaiting, signal);
             const json: unknown = await res.json().catch(() => ({}));
             const jsonObj = asObj(json);
 
@@ -1627,6 +1610,7 @@ export default function HomePage() {
       }
     } finally {
       setBulkRun((prev) => ({ ...prev, checkedAt: Date.now() }));
+      setWaiting(false);
       setBusy(false);
     }
   }
@@ -2138,7 +2122,7 @@ export default function HomePage() {
               ) : showFailure && failure ? (
                 <FailedResult reason={failure.reason} checkedAt={checkedAt} />
               ) : (
-                <EmptyState text={busy ? "Checking the server…" : "Enter a login and press Check."} />
+                <EmptyState text={busy ? (waiting ? "Too many checks this minute. Waiting to continue…" : "Checking the server…") : "Enter a login and press Check."} />
               )}
               {playlistError ? (
                 <section className="panel">
@@ -2193,6 +2177,7 @@ export default function HomePage() {
               all={bulkResults}
               shown={shownRows}
               busy={busy}
+              waiting={waiting}
               checkedAt={bulkRun.checkedAt}
               status={statusFilter}
               expiry={expiryFilter}

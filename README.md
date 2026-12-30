@@ -223,7 +223,7 @@ User Request → Turnstile Check → Cookie Validation → API Access
 
 - **Per-IP limits**: In-memory tracking
 - **Time window**: 60 seconds
-- **Max requests**: 120 per window (image API), 10 per minute (Reddit API)
+- **Max requests**: 120 per window (login checks and image API), 20 per window (channel lists), 10 per minute (Reddit API)
 
 ### Protected Endpoints
 
