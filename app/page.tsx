@@ -25,7 +25,7 @@ import {
   parsePastedLogin,
   parseXtreamFromUrlLine,
 } from "@/lib/validation";
-import { postCheck } from "@/lib/postCheck";
+import { postCheck, postWithWait } from "@/lib/postCheck";
 
 type PlaylistPrefs = {
   xtream: Record<string, { lastCategoryId?: string }>;
@@ -108,8 +108,13 @@ export default function HomePage() {
   const [sentToMac, setSentToMac] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  // Set when the human check ran out in the middle of a bulk run: what was being checked, so the run can carry on.
+  const interruptedBulkRef = useRef<string | null>(null);
+  const resumeBulkRef = useRef<() => boolean>(() => false);
+  const playlistAbortRef = useRef<AbortController | null>(null);
 
   const [playlistBusy, setPlaylistBusy] = useState(false);
+  const [playlistWaiting, setPlaylistWaiting] = useState(false);
   const [playlistError, setPlaylistError] = useState<string>("");
 
   const [xtreamCats, setXtreamCats] = useState<Group[]>([]);
@@ -289,7 +294,7 @@ export default function HomePage() {
           setTurnstileToken("");
           setIsVerified(true);
           setTurnstileError("");
-          showToast("Thanks, you can check logins now.", "success");
+          showToast(resumeBulkRef.current() ? "Thanks. Carrying on with the rest." : "Thanks, you can check logins now.", "success");
         } else {
           throw new Error(json.error || "Verification failed.");
         }
@@ -932,8 +937,7 @@ export default function HomePage() {
   }
 
   function readPlaylistPrefs(): PlaylistPrefs {
-    // Separate localStorage key to remember last selected category/genre per server.
-    // This is intentionally separate from the main LS_KEY_V2 so resets are predictable.
+    // Separate localStorage key to remember last selected category/genre per server. Reset clears it.
     try {
       const raw = localStorage.getItem(LS_PLAYLIST_PREFS);
       if (!raw) return { xtream: {}, stalker: {} };
@@ -955,28 +959,35 @@ export default function HomePage() {
     }
   }
 
-  function xtreamPrefKey(): string {
+  // The channel list, Play and copy links belong to the login that was checked.
+  // The form may have been edited since, so they never read it.
+  type XtreamLogin = { url: string; username: string; password: string };
+  type StalkerLogin = { url: string; mac: string };
+
+  function checkedXtream(): XtreamLogin {
     try {
-      const url = normalizeUrl(xtreamSingle.url);
-      const username = xtreamSingle.username.trim();
-      return `${url}|${username}`;
+      return parseXtreamFromUrlLine(checkedLogin.input);
     } catch {
-      return "";
+      // Nothing has been checked yet, so there is no channel list to belong to anything.
+      return { url: "", username: "", password: "" };
     }
   }
 
-  function stalkerPrefKey(): string {
-    try {
-      const url = normalizeStalkerUrl(stalkerSingle.url);
-      const mac = normalizeMac(stalkerSingle.mac);
-      return `${url}|${mac}`;
-    } catch {
-      return "";
-    }
+  function checkedStalker(): StalkerLogin {
+    return { url: checkedLogin.portalUrl, mac: checkedLogin.input };
+  }
+
+  /** Starts a channel list request, dropping any that is still running. */
+  function newPlaylistSignal(): AbortSignal {
+    playlistAbortRef.current?.abort();
+    playlistAbortRef.current = new AbortController();
+    return playlistAbortRef.current.signal;
   }
 
   const resetPlaylistState = useCallback(() => {
+    playlistAbortRef.current?.abort();
     setPlaylistBusy(false);
+    setPlaylistWaiting(false);
     setPlaylistError("");
     setXtreamCats([]);
     setXtreamCatId("");
@@ -992,21 +1003,22 @@ export default function HomePage() {
     resetPlaylistState();
   }, [mode, runMode, resetPlaylistState]);
 
-  async function loadXtreamCategories() {
+  /** Ends a channel list request: quietly if it was dropped, with a message otherwise. */
+  function playlistDone(signal: AbortSignal, e?: unknown) {
+    if (signal.aborted) return;
+    if (e !== undefined) setPlaylistError(errMsg(e));
+    setPlaylistWaiting(false);
+    setPlaylistBusy(false);
+  }
+
+  async function loadXtreamCategories(login: XtreamLogin = checkedXtream()) {
     // Loads Xtream live categories. If we have a remembered categoryId for this server,
     // we auto-select it and immediately load channels to reduce clicks.
+    const signal = newPlaylistSignal();
     setPlaylistError("");
     setPlaylistBusy(true);
     try {
-      const url = normalizeUrl(xtreamSingle.url);
-      const username = xtreamSingle.username.trim();
-      const password = xtreamSingle.password.trim();
-
-      const res = await fetch("/api/playlist/xtream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-        body: JSON.stringify({ url, username, password }),
-      });
+      const res = await postWithWait("/api/playlist/xtream", login, setPlaylistWaiting, signal);
       const json: unknown = await res.json().catch(() => ({}));
       const obj = asObj(json);
       if (handleMaybeVerifyRequired(res, obj)) return;
@@ -1017,36 +1029,25 @@ export default function HomePage() {
       setXtreamChannels([]);
       setXtreamCatId("");
 
-      const key = xtreamPrefKey();
-      if (key) {
-        const prefs = readPlaylistPrefs();
-        const last = prefs.xtream?.[key]?.lastCategoryId;
-        if (last && cats.some((c) => c.id === last)) {
-          setXtreamCatId(last);
-          await loadXtreamChannels(last);
-        }
+      const last = readPlaylistPrefs().xtream?.[`${login.url}|${login.username}`]?.lastCategoryId;
+      if (last && cats.some((c) => c.id === last)) {
+        setXtreamCatId(last);
+        await loadXtreamChannels(last, login);
+        return;
       }
+      playlistDone(signal);
     } catch (e: unknown) {
-      setPlaylistError(errMsg(e));
-    } finally {
-      setPlaylistBusy(false);
+      playlistDone(signal, e);
     }
   }
 
-  async function loadXtreamChannels(categoryId: string) {
+  async function loadXtreamChannels(categoryId: string, login: XtreamLogin = checkedXtream()) {
     // Loads live channels for a specific Xtream category.
+    const signal = newPlaylistSignal();
     setPlaylistError("");
     setPlaylistBusy(true);
     try {
-      const url = normalizeUrl(xtreamSingle.url);
-      const username = xtreamSingle.username.trim();
-      const password = xtreamSingle.password.trim();
-
-      const res = await fetch("/api/playlist/xtream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-        body: JSON.stringify({ url, username, password, categoryId }),
-      });
+      const res = await postWithWait("/api/playlist/xtream", { ...login, categoryId }, setPlaylistWaiting, signal);
       const json: unknown = await res.json().catch(() => ({}));
       const obj = asObj(json);
       if (handleMaybeVerifyRequired(res, obj)) return;
@@ -1055,33 +1056,24 @@ export default function HomePage() {
       const chans = Array.isArray(obj["channels"]) ? (obj["channels"] as Channel[]) : [];
       setXtreamChannels(chans);
 
-      const key = xtreamPrefKey();
-      if (key) {
-        const prefs = readPlaylistPrefs();
-        prefs.xtream[key] = { ...(prefs.xtream[key] || {}), lastCategoryId: categoryId };
-        writePlaylistPrefs(prefs);
-      }
+      const key = `${login.url}|${login.username}`;
+      const prefs = readPlaylistPrefs();
+      prefs.xtream[key] = { ...(prefs.xtream[key] || {}), lastCategoryId: categoryId };
+      writePlaylistPrefs(prefs);
+      playlistDone(signal);
     } catch (e: unknown) {
-      setPlaylistError(errMsg(e));
-    } finally {
-      setPlaylistBusy(false);
+      playlistDone(signal, e);
     }
   }
 
-  async function loadStalkerGenres() {
+  async function loadStalkerGenres(login: StalkerLogin = checkedStalker()) {
     // Loads Stalker genres. If we have a remembered genreId for this portal+MAC,
     // we auto-select it and load the first page.
+    const signal = newPlaylistSignal();
     setPlaylistError("");
     setPlaylistBusy(true);
     try {
-      const url = normalizeStalkerUrl(stalkerSingle.url);
-      const mac = normalizeMac(stalkerSingle.mac);
-
-      const res = await fetch("/api/playlist/stalker", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-        body: JSON.stringify({ url, mac }),
-      });
+      const res = await postWithWait("/api/playlist/stalker", login, setPlaylistWaiting, signal);
       const json: unknown = await res.json().catch(() => ({}));
       const obj = asObj(json);
       if (handleMaybeVerifyRequired(res, obj)) return;
@@ -1093,36 +1085,26 @@ export default function HomePage() {
       setStalkerChannels([]);
       setStalkerGenreId("");
 
-      const key = stalkerPrefKey();
-      if (key) {
-        const prefs = readPlaylistPrefs();
-        const last = prefs.stalker?.[key]?.lastGenreId;
-        if (last && genres.some((g) => g.id === last)) {
-          setStalkerGenreId(last);
-          await loadStalkerChannels(last);
-        }
+      const last = readPlaylistPrefs().stalker?.[`${login.url}|${login.mac}`]?.lastGenreId;
+      if (last && genres.some((g) => g.id === last)) {
+        setStalkerGenreId(last);
+        await loadStalkerChannels(last, login);
+        return;
       }
+      playlistDone(signal);
     } catch (e: unknown) {
-      setPlaylistError(errMsg(e));
-    } finally {
-      setPlaylistBusy(false);
+      playlistDone(signal, e);
     }
   }
 
-  async function loadStalkerChannels(genreId: string) {
+  async function loadStalkerChannels(genreId: string, login: StalkerLogin = checkedStalker()) {
     // Loads Stalker channels for a genre.
     // The API consolidates pagination server-side so the UI can show a single long list.
+    const signal = newPlaylistSignal();
     setPlaylistError("");
     setPlaylistBusy(true);
     try {
-      const url = normalizeStalkerUrl(stalkerSingle.url);
-      const mac = normalizeMac(stalkerSingle.mac);
-
-      const res = await fetch("/api/playlist/stalker", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-ZoneNew-Client": "1" },
-        body: JSON.stringify({ url, mac, genreId, all: true }),
-      });
+      const res = await postWithWait("/api/playlist/stalker", { ...login, genreId, all: true }, setPlaylistWaiting, signal);
       const json: unknown = await res.json().catch(() => ({}));
       const obj = asObj(json);
       if (handleMaybeVerifyRequired(res, obj)) return;
@@ -1133,16 +1115,13 @@ export default function HomePage() {
         setStalkerChannels(chans);
       });
 
-      const key = stalkerPrefKey();
-      if (key) {
-        const prefs = readPlaylistPrefs();
-        prefs.stalker[key] = { ...(prefs.stalker[key] || {}), lastGenreId: genreId };
-        writePlaylistPrefs(prefs);
-      }
+      const key = `${login.url}|${login.mac}`;
+      const prefs = readPlaylistPrefs();
+      prefs.stalker[key] = { ...(prefs.stalker[key] || {}), lastGenreId: genreId };
+      writePlaylistPrefs(prefs);
+      playlistDone(signal);
     } catch (e: unknown) {
-      setPlaylistError(errMsg(e));
-    } finally {
-      setPlaylistBusy(false);
+      playlistDone(signal, e);
     }
   }
 
@@ -1274,7 +1253,7 @@ export default function HomePage() {
           timezone: String(obj["timezone"] ?? "N/A"),
         });
 
-        await loadXtreamCategories();
+        await loadXtreamCategories({ url, username, password });
       } else {
         const url = normalizeStalkerUrl(stalkerSingle.url);
         const mac = normalizeMac(stalkerSingle.mac);
@@ -1299,7 +1278,7 @@ export default function HomePage() {
           channels: String(obj["channels"] ?? "N/A"),
         });
 
-        await loadStalkerGenres();
+        await loadStalkerGenres({ url, mac });
       }
     } catch (e: unknown) {
       setFailure({ mode, reason: errMsg(e) });
@@ -1310,13 +1289,35 @@ export default function HomePage() {
     }
   }
 
-  async function runBulk() {
+  /** What a bulk run is checking. A run is only carried on if this has not changed since it was interrupted. */
+  function bulkKey(): string {
+    return mode === "xtream" ? `xtream\n${xtreamBulk.lines}` : `stalker\n${stalkerBulk.url}\n${stalkerBulk.macs}`;
+  }
+
+  // Kept up to date after every render, so the human check can restart the run with the page as it is now.
+  useEffect(() => {
+    resumeBulkRef.current = () => {
+      const interrupted = interruptedBulkRef.current;
+      interruptedBulkRef.current = null;
+      if (interrupted === null || busy || runMode !== "bulk" || interrupted !== bulkKey()) return false;
+      void runBulk(true);
+      return true;
+    };
+  });
+
+  /** Checks every line. With `resume`, rows that already have an answer keep it and only the rest are checked. */
+  async function runBulk(resume = false) {
+    const key = bulkKey();
+    const kept = resume ? bulkResults : null;
+    interruptedBulkRef.current = null;
     setError("");
     setFailure(null);
-    setStatusFilter("all");
-    setExpiryFilter("any");
-    setSingleResult(emptyResult());
-    setBulkResults([]);
+    if (!kept) {
+      setStatusFilter("all");
+      setExpiryFilter("any");
+      setSingleResult(emptyResult());
+      setBulkResults([]);
+    }
 
     abortRef.current?.abort();
     abortRef.current = new AbortController();
@@ -1368,9 +1369,10 @@ export default function HomePage() {
           throw new Error("Too many lines. Max allowed: 50.");
         }
 
-        setBulkResults(outRows);
+        const todo = kept ? parsed.filter((p) => kept[p.rowIndex]?.input === p.raw && kept[p.rowIndex]?.result.error === PENDING) : parsed;
+        if (!kept) setBulkResults(outRows);
 
-        await runPool(parsed, CONCURRENCY, async (item: (typeof parsed)[number]) => {
+        await runPool(todo, CONCURRENCY, async (item: (typeof parsed)[number]) => {
           if (signal.aborted) return;
 
           try {
@@ -1379,7 +1381,10 @@ export default function HomePage() {
             const json: unknown = await res.json().catch(() => ({}));
             const jsonObj = asObj(json);
 
-            if (handleMaybeVerifyRequired(res, jsonObj)) return;
+            if (handleMaybeVerifyRequired(res, jsonObj)) {
+              interruptedBulkRef.current = key;
+              return;
+            }
 
             if (!res.ok || jsonObj["ok"] !== true) {
               const err = typeof jsonObj["error"] === "string" ? String(jsonObj["error"]) : "Check failed.";
@@ -1511,9 +1516,10 @@ export default function HomePage() {
           throw new Error("Too many lines. Max allowed: 50.");
         }
 
-        setBulkResults(outRows);
+        const todo = kept ? parsed.filter((p) => kept[p.rowIndex]?.input === p.mac && kept[p.rowIndex]?.result.error === PENDING) : parsed;
+        if (!kept) setBulkResults(outRows);
 
-        await runPool(parsed, CONCURRENCY, async (item: (typeof parsed)[number]) => {
+        await runPool(todo, CONCURRENCY, async (item: (typeof parsed)[number]) => {
           if (signal.aborted) return;
 
           try {
@@ -1521,7 +1527,10 @@ export default function HomePage() {
             const json: unknown = await res.json().catch(() => ({}));
             const jsonObj = asObj(json);
 
-            if (handleMaybeVerifyRequired(res, jsonObj)) return;
+            if (handleMaybeVerifyRequired(res, jsonObj)) {
+              interruptedBulkRef.current = key;
+              return;
+            }
 
             if (!res.ok || jsonObj["ok"] !== true) {
               const err = typeof jsonObj["error"] === "string" ? String(jsonObj["error"]) : "Check failed.";
@@ -1639,10 +1648,19 @@ export default function HomePage() {
   }
 
   function resetAll() {
+    interruptedBulkRef.current = null;
+    try {
+      // The last category picked for each server is kept under the server address and username.
+      localStorage.removeItem(LS_PLAYLIST_PREFS);
+    } catch {
+      // Private browsing can refuse this. There is nothing saved to forget then.
+    }
     startTransition(() => {
       setError("");
       setFailure(null);
       setCheckedAt(null);
+      // The login that was last checked, password included, is saved with the rest. Reset forgets it too.
+      setCheckedLogin({ input: "", portalUrl: "" });
       setBulkRun({ checkedAt: null, portalUrl: "" });
       setSubmitted(false);
       setStatusFilter("all");
@@ -1733,8 +1751,9 @@ export default function HomePage() {
   }
 
   function xtreamStreamUrl(streamId: string): string {
-    const parts = [xtreamSingle.username.trim(), xtreamSingle.password.trim(), streamId.trim()].map(encodeURIComponent);
-    return `${normalizeUrl(xtreamSingle.url)}/live/${parts.join("/")}.ts`;
+    const login = checkedXtream();
+    const parts = [login.username, login.password, streamId.trim()].map(encodeURIComponent);
+    return `${login.url}/live/${parts.join("/")}.ts`;
   }
 
   const canCopy = !busy && (single ? showSingle || showFailure : showBulk && shownRows.length > 0);
@@ -1966,7 +1985,7 @@ export default function HomePage() {
               </div>
               <div className="actions">
                 <div className="run">
-                  <button type="button" className="btn primary" onClick={runBulk} disabled={busy || Boolean(bulkDisabledReason)}>
+                  <button type="button" className="btn primary" onClick={() => runBulk()} disabled={busy || Boolean(bulkDisabledReason)}>
                     {busy ? "Checking…" : "Check all"}
                   </button>
                   <button type="button" className="btn" onClick={stopBulk} disabled={!busy}>
@@ -2141,6 +2160,7 @@ export default function HomePage() {
                   groupId={xtreamCatId}
                   channels={xtreamChannels}
                   busy={playlistBusy}
+                  waiting={playlistWaiting}
                   onPick={(id) => {
                     setXtreamCatId(id);
                     loadXtreamChannels(id);
@@ -2156,6 +2176,7 @@ export default function HomePage() {
                   groupId={stalkerGenreId}
                   channels={stalkerChannels}
                   busy={playlistBusy}
+                  waiting={playlistWaiting}
                   onPick={(id) => {
                     setStalkerGenreId(id);
                     loadStalkerChannels(id);
@@ -2171,7 +2192,7 @@ export default function HomePage() {
                 </section>
               ) : null}
               {showSingle && playlistBusy && (stalker ? stalkerGenres : xtreamCats).length === 0 ? (
-                <p className="muted" role="status">Loading channels…</p>
+                <p className="muted" role="status">{playlistWaiting ? "Too many requests this minute. Waiting to continue…" : "Loading channels…"}</p>
               ) : null}
             </>
           ) : showBulk ? (

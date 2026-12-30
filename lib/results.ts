@@ -36,6 +36,7 @@ export function daysLeft(r: CheckResult, now = new Date()): number | null {
 
 export function daysText(days: number | null): string {
   if (days === null || days === Number.POSITIVE_INFINITY || days < 0) return "";
+  if (days === 0) return "Today";
   return days === 1 ? "1 day" : `${days} days`;
 }
 

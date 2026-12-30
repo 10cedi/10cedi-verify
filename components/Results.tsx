@@ -73,7 +73,8 @@ function Connections({ result }: { result: CheckResult }) {
 export function SingleResult({ result, checkedAt }: { result: CheckResult; checkedAt: number | null }) {
   const days = daysLeft(result);
   const expired = isExpired(result);
-  const counted = days !== null && Number.isFinite(days) && !expired;
+  const today = days === 0 && !expired;
+  const counted = days !== null && Number.isFinite(days) && !expired && !today;
 
   return (
     <section className="panel">
@@ -92,8 +93,11 @@ export function SingleResult({ result, checkedAt }: { result: CheckResult; check
             </>
           ) : (
             <>
-              <span className="headline">{expired ? "This login has run out" : days === null ? "Expiry date not given" : "No expiry date"}</span>
+              <span className="headline">
+                {expired ? "This login has run out" : today ? "Expires today" : days === null ? "Expiry date not given" : "No expiry date"}
+              </span>
               {expired ? <span className="muted">It ended on {expiryText(result)}</span> : null}
+              {today ? <span className="muted">Until {expiryText(result)}</span> : null}
             </>
           )}
         </div>

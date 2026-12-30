@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Bulk runs carry on**: When the human check runs out in the middle of a bulk run, passing it again carries on with the logins that were not checked yet. Before, the run had to be started again from the top
+- **Browsing channels**: The limit is 60 channel lists a minute instead of 20, and the page waits and tries again when it is reached instead of showing "Too many requests"
+- **Play and copy links**: The channel list and its Play and copy links stay with the login that was checked, even if the form is edited afterwards
+- **Reset forgets everything**: Reset now also clears the last checked login, password included, and the remembered category for each server. Both stayed in the browser's storage before
+- **Expires today**: A login that ends today says "Expires today" instead of "0 days left", and "Today" in the bulk table
+- **Web page instead of data**: When a server answers with a web page, the reason names the page (for example "502 Bad Gateway") instead of showing raw HTML
+
 ### Changed
 
 - **Next.js 16 and React 19**: Upgraded from Next.js 14.2 and React 18. The security scanner now reports no known issues. Needs Node.js 20.9 or newer

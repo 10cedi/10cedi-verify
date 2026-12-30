@@ -56,6 +56,7 @@ export default function ChannelBrowser({
   groupId,
   channels,
   busy,
+  waiting = false,
   onPick,
   streamUrl,
   onCopy,
@@ -65,6 +66,8 @@ export default function ChannelBrowser({
   groupId: string;
   channels: Channel[];
   busy: boolean;
+  /** The channel list limit was reached and the request is waiting to go again. */
+  waiting?: boolean;
   onPick: (id: string) => void;
   streamUrl?: (channelId: string) => string;
   onCopy?: (url: string) => void;
@@ -90,7 +93,7 @@ export default function ChannelBrowser({
   }, [channels, query, sort]);
 
   const group = groups.find((g) => g.id === groupId);
-  const note = busy ? "Loading…" : group ? `${shown.length} in ${group.name}` : `${groups.length} ${plural}`;
+  const note = waiting ? "Too many requests this minute. Waiting to continue…" : busy ? "Loading…" : group ? `${shown.length} in ${group.name}` : `${groups.length} ${plural}`;
 
   return (
     <section className="panel">
