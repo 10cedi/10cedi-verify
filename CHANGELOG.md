@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Single login
+
+- **Paste a whole login**: Pasting an Xtream link, or a Stalker portal address with its MAC address, into the address box fills every field and switches to the right page. The formats are in `docs/paste-a-login.md`
+
 ### Privacy
 
 - **Logins stay out of the logs**: Xtream checks no longer write the username and password to the server logs

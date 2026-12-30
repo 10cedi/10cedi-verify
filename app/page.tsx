@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { EmptyState, Logo, ThemeButton } from "@/components/Brand";
 import ChannelBrowser, { type Channel, type Group } from "@/components/ChannelBrowser";
 import { BulkResults, FailedResult, SingleResult } from "@/components/Results";
@@ -22,6 +22,7 @@ import {
   normalizeMac,
   normalizeStalkerUrl,
   normalizeUrl,
+  parsePastedLogin,
   parseXtreamFromUrlLine,
 } from "@/lib/validation";
 
@@ -1640,6 +1641,20 @@ export default function HomePage() {
     window.scrollTo(0, 0);
   }
 
+  /** Fills every field when a whole login is pasted into the address box. Any other paste goes in as normal. */
+  function pasteLogin(e: ClipboardEvent<HTMLInputElement>) {
+    const login = parsePastedLogin(e.clipboardData.getData("text"));
+    if (!login) return;
+    e.preventDefault();
+    if (login.mode === "stalker") setStalkerSingle({ url: login.url, mac: login.mac });
+    else setXtreamSingle({ url: login.url, username: login.username, password: login.password });
+    setMode(login.mode);
+    if (busy) return; // the running check still has a result to show
+    setSubmitted(false);
+    setFailure(null);
+    setSingleResult(emptyResult());
+  }
+
   function resetAll() {
     startTransition(() => {
       setError("");
@@ -1879,6 +1894,7 @@ export default function HomePage() {
                     type="url"
                     value={stalkerSingle.url}
                     onChange={(url) => setStalkerSingle({ ...stalkerSingle, url })}
+                    onPaste={pasteLogin}
                     placeholder="http://domain.com:8080"
                     error={fieldError(stalkerSingle.url, normalizeStalkerUrl)}
                   />
@@ -1897,6 +1913,7 @@ export default function HomePage() {
                     type="url"
                     value={xtreamSingle.url}
                     onChange={(url) => setXtreamSingle({ ...xtreamSingle, url })}
+                    onPaste={pasteLogin}
                     placeholder="http://domain.com:8080"
                     error={fieldError(xtreamSingle.url, normalizeUrl)}
                   />
@@ -2205,6 +2222,7 @@ function Field({
   label,
   value,
   onChange,
+  onPaste,
   placeholder,
   error,
   type = "text",
@@ -2212,6 +2230,7 @@ function Field({
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onPaste?: (e: ClipboardEvent<HTMLInputElement>) => void;
   placeholder: string;
   error: string;
   type?: "text" | "url";
@@ -2226,6 +2245,7 @@ function Field({
         inputMode={type === "url" ? "url" : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onPaste={onPaste}
         placeholder={placeholder}
         autoCapitalize="off"
         autoCorrect="off"
