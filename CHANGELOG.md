@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Stalker checks
+
+- **Dead logins fail**: A Stalker login with no expiry date and no channels now counts as failed instead of working
+- **No channel list**: The page says so when a portal sends no channel list
+
 ### Save to Mac
 
 - **Save to Mac button**: On a Mac, sends the logins on screen to the CediCheck Mac app, or downloads them as a file. The format is in `docs/save-to-mac.md`
