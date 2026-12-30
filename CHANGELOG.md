@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Big bulk checks**: The server now allows 120 checks a minute instead of 30, and the page waits and tries again when it reaches the limit, instead of marking good logins as failed
+- **Base64 accents**: Accents and symbols such as é and ₵ now decode correctly
+
 ### Privacy
 
 - **Logins stay out of the logs**: Xtream checks no longer write the username and password to the server logs

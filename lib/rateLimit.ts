@@ -4,7 +4,8 @@ export type InMemoryRateLimiter = {
 
 export const RATE_WINDOW_MS = 60_000;
 
-export const RATE_MAX_CHECK_PER_WINDOW = 30;
+// Room for two full bulk runs of 50 logins.
+export const RATE_MAX_CHECK_PER_WINDOW = 120;
 export const RATE_MAX_PLAYLIST_PER_WINDOW = 20;
 
 export function createInMemoryRateLimiter(windowMs: number, max: number, maxEntries = 10_000): InMemoryRateLimiter {

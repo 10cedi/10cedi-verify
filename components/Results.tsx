@@ -159,6 +159,7 @@ export function BulkResults({
   all,
   shown,
   busy,
+  waiting,
   checkedAt,
   status,
   expiry,
@@ -171,6 +172,7 @@ export function BulkResults({
   all: BulkRowResult[];
   shown: BulkRowResult[];
   busy: boolean;
+  waiting: boolean;
   checkedAt: number | null;
   status: StatusFilter;
   expiry: ExpiryFilter;
@@ -211,7 +213,7 @@ export function BulkResults({
     <section className="panel bulk">
       <div className="panelHead">
         <h2 className="eyebrow">Results</h2>
-        <span className="muted">{busy ? "Checking now" : count.pending > 0 ? "Stopped" : when(checkedAt)}</span>
+        <span className="muted">{busy ? (waiting ? "Waiting to continue" : "Checking now") : count.pending > 0 ? "Stopped" : when(checkedAt)}</span>
       </div>
       <div className="hero">
         <span className="giant">{count.working}</span>
