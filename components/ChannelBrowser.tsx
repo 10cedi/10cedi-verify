@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { detectPlayer, type Player } from "@/lib/player";
 
 export type Group = { id: string; name: string };
@@ -15,7 +15,7 @@ function logoSrc(logo?: string): string {
 }
 
 /** Draws only the rows in view, so lists with thousands of channels stay quick. */
-function ChannelList({ items, render }: { items: Channel[]; render: (c: Channel) => JSX.Element }) {
+function ChannelList({ items, render }: { items: Channel[]; render: (c: Channel) => ReactElement }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 480 });
