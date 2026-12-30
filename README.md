@@ -225,7 +225,7 @@ User Request → Turnstile Check → Cookie Validation → API Access
 
 - **Per-IP limits**: In-memory tracking
 - **Time window**: 60 seconds
-- **Max requests**: 120 per window (login checks and image API), 20 per window (channel lists)
+- **Max requests**: 120 per window (login checks and image API), 60 per window (channel lists)
 
 ### Protected Endpoints
 

@@ -172,4 +172,58 @@ with sync_playwright() as p:
                 assert re.search(r'<meta name="robots" content="noindex, nofollow[^"]*noai',r.text()),name
             pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); assert not pg.errs,pg.errs
         check('real browsers get in, and every page carries the do-not-list and no-AI signals',people)
+    if only=='fixes':
+        JS="window.turnstile={render(e,o){e.textContent='WIDGET';window.__t=t=>o.callback(t);return 'x'},remove(){}};"
+        def tpage():
+            # Build B with a stand-in for the Cloudflare widget: __t('good…') passes the check.
+            pg=new(None); pg.route('https://challenges.cloudflare.com/**',lambda r:r.fulfill(content_type='text/javascript',body=JS)); pg.goto(B)
+            pg.asked=[]; pg.on('request',lambda r:pg.asked.append(r.post_data_json['username']) if r.url.endswith('/api/check/xtream') else None)
+            expect(pg.get_by_text('WIDGET')).to_be_visible(); pg.evaluate(f"__t('good{time.time()}')"); expect(pg.get_by_text('WIDGET')).to_have_count(0); return pg
+        def interrupt(pg):
+            bulk(pg,[(f'slow{i}','pw') for i in range(12)]); expect(pg.get_by_text('5 of 12',exact=True)).to_be_visible(); pg.context.clear_cookies()
+            expect(pg.get_by_text('WIDGET')).to_be_visible(timeout=10000); expect(pg.get_by_role('button',name='Check all')).to_be_enabled(); pg.wait_for_timeout(300)
+            return [t for t in pg.locator('.bulk tbody tr').all_inner_texts() if 'Working' in t]
+        def f3():
+            pg=tpage(); done=interrupt(pg); assert 5<=len(done)<12,len(done)
+            pg.evaluate(f"__t('good{time.time()}x')"); expect(pg.get_by_text('Carrying on with the rest')).to_be_visible(); expect(pg.get_by_text('12 of 12',exact=True)).to_be_visible(timeout=20000)
+            assert pg.locator('.bulk .giant').inner_text()=='12'; once=[u for u in set(pg.asked) if pg.asked.count(u)==1]
+            assert len(once)>=len(done) and max(pg.asked.count(u) for u in set(pg.asked))==2,(len(done),sorted(pg.asked)); return '%d answered before the check ran out, none of them asked again; %d requests in all'%(len(done),len(pg.asked))
+        check('3. a bulk run carries on after the human check is passed again',f3)
+        def f3b():
+            pg=tpage(); done=interrupt(pg); n=len(pg.asked); pg.locator('#lines').fill(S+'/get.php?username=other&password=pw')
+            pg.evaluate(f"__t('good{time.time()}y')"); expect(pg.get_by_text('you can check logins now')).to_be_visible(); pg.wait_for_timeout(1500); assert len(pg.asked)==n,(n,len(pg.asked))
+            pg=tpage(); interrupt(pg); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('Quick human check')).to_be_visible(); pg.evaluate(f"__t('good{time.time()}z')"); expect(pg.get_by_text('Carrying on with the rest')).to_be_visible(); expect(pg.get_by_text('12 of 12',exact=True)).to_be_visible(timeout=20000)
+        check('3. it does not carry on if the list was changed; a new run stopped by the check carries on too',f3b)
+        def f4():
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible()
+            for i in range(3,29): pg.get_by_role('button',name=f'Cat {i}',exact=True).click(); expect(pg.get_by_text(f'2 in Cat {i}',exact=True)).to_be_visible()
+            assert pg.get_by_text('Too many requests').count()==0,'limit message shown'
+            n=[0]
+            def limit(r):
+                n[0]+=1
+                r.fulfill(status=429,content_type='application/json',body='{"ok":false,"error":"Too many requests."}') if n[0]==1 else r.continue_()
+            pg.route('**/api/playlist/xtream',limit); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('Waiting to continue')).to_be_visible(); expect(pg.get_by_text('BBC One')).to_be_visible(timeout=10000); expect(pg.get_by_text('Waiting to continue')).to_have_count(0)
+            return '26 categories in a row, then one request held at the limit and sent again'
+        check('4. browsing channels quickly works, and waits at the limit',f4)
+        def f5():
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible()
+            pg.get_by_label('Username').fill('someoneelse'); pg.get_by_label('Password').fill('other'); pg.get_by_label('Server URL').fill('http://other.example:9000'); pg.wait_for_timeout(300)
+            h=pg.locator('a[title="Play in IINA"]').last.get_attribute('href'); assert h=='iina://weblink?url='+quote(S+'/live/bob/pw/2.ts',safe=''),h
+            pg.locator('button[title="Copy stream link"]').last.click(); pg.wait_for_timeout(200); c=pg.evaluate('navigator.clipboard.readText()'); assert c==S+'/live/bob/pw/2.ts',c
+            with pg.expect_request('**/api/playlist/xtream') as rq: pg.get_by_role('button',name='Cat 3',exact=True).click()
+            b=rq.value.post_data_json; assert (b['url'],b['username'],b['password'])==(S,'bob','pw'),b; expect(pg.get_by_text('2 in Cat 3',exact=True)).to_be_visible()
+            pg.reload(); pg.wait_for_load_state('networkidle'); assert vals(pg,'Username')==['someoneelse']
+        check('5. Play, copy and the channel list stay with the login that was checked',f5)
+        def f6():
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible()
+            K="localStorage.getItem('iptv_checker_v2_playlist_prefs')"; assert 'bob' in pg.evaluate(K); pg.get_by_role('button',name='Reset').click(); pg.wait_for_timeout(700)
+            assert pg.evaluate(K) is None; left=pg.evaluate("JSON.stringify(localStorage)"); assert 'bob' not in left and 'localhost:4001' not in left,left
+        check('6. Reset leaves no server address or username behind',f6)
+        def f7():
+            pg=new(); login(pg,'today'); expect(pg.get_by_text('Expires today')).to_be_visible(); assert pg.get_by_text('days left').count()==0 and pg.locator('.hero .giant').count()==0; expect(pg.locator('.hero')).to_contain_text('Until')
+            login(pg,'tomorrow'); expect(pg.get_by_text('day left',exact=True)).to_be_visible(); assert pg.locator('.hero .giant').inner_text()=='1'
+            login(pg,'html'); expect(pg.get_by_text('This login didn’t work')).to_be_visible(); t=pg.locator('.resultSide').inner_text(); assert 'web page (“502 Bad Gateway”)' in t and '<' not in t and 'Snippet' not in t,t
+            bulk(pg,[('today','pw'),('soon','pw'),('html','pw')]); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible(); d=pg.locator('.cDays').all_inner_texts(); assert d[:2]==['Today','5 days'],d
+            r=pg.locator('.bulk tbody tr').nth(2).inner_text(); assert 'web page' in r and '<' not in r,r; return t.replace('\n',' ')[-130:]
+        check('7. "Expires today", and a plain reason when a server answers with a web page',f7)
     br.close()

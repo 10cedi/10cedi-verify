@@ -36,7 +36,7 @@ run() { # $1 = test file, then its groups, run side by side
 }
 
 start mock-basic.js; run test_basics.py single bulk other human; stop
-start mock-edge.js;  run test_edges.py forms security bots; stop
+start mock-edge.js;  run test_edges.py forms security bots fixes; stop
 
 PASS=$(cat "$T"/.out.* | grep -c '^PASS'); FAIL=$(cat "$T"/.out.* | grep -c '^FAIL\|^Traceback')
 echo; echo "$PASS passed, $FAIL failed or errored"

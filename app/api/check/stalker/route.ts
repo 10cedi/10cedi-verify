@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchWithTimeout, safeJson } from "@/lib/http";
+import { fetchWithTimeout, NotJsonError, safeJson } from "@/lib/http";
 import { normalizeStalkerUrl, normalizeMac, parsePortFromOrigin } from "@/lib/validation";
 import { lookup } from "dns/promises";
 import { createInMemoryRateLimiter, getClientIp, RATE_MAX_CHECK_PER_WINDOW, RATE_WINDOW_MS } from "@/lib/rateLimit";
@@ -444,7 +444,7 @@ export async function POST(req: Request) {
           }
         } catch (e: unknown) {
           // A non-JSON body such as "Authorization failed." is still an answer.
-          const answered = e instanceof Error && e.message.startsWith("Server returned non-JSON");
+          const answered = e instanceof NotJsonError;
           if (i === 0 && !answered) channelsUnanswered = true;
           // Don't spend another full timeout on the second endpoint.
           if (e instanceof Error && e.name === "AbortError") break;
