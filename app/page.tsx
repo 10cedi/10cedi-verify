@@ -4,6 +4,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState, typ
 import { EmptyState, Logo, ThemeButton } from "@/components/Brand";
 import ChannelBrowser, { type Channel, type Group } from "@/components/ChannelBrowser";
 import { BulkResults, FailedResult, SingleResult } from "@/components/Results";
+import BulkImport from "@/components/BulkImport";
 import Turnstile from "@/components/Turnstile";
 import {
   PENDING,
@@ -1687,6 +1688,33 @@ export default function HomePage() {
     }
   }
 
+  // Load a batch from the Bulk import tool straight into the bulk checker, ready to press Check all.
+  function loadXtreamBatch(lines: string[]) {
+    startTransition(() => {
+      setXtreamBulk({ lines: lines.join("\n") });
+      setMode("xtream");
+      setRunMode("bulk");
+      setError("");
+      setBulkResults([]);
+      setSubmitted(false);
+    });
+    showToast(`Loaded ${lines.length} Xtream ${lines.length === 1 ? "login" : "logins"} into the checker`, "success");
+    window.scrollTo(0, 0);
+  }
+
+  function loadStalkerBatch(portal: string, macs: string[]) {
+    startTransition(() => {
+      setStalkerBulk({ url: portal, macs: macs.join("\n") });
+      setMode("stalker");
+      setRunMode("bulk");
+      setError("");
+      setBulkResults([]);
+      setSubmitted(false);
+    });
+    showToast(`Loaded ${macs.length} ${macs.length === 1 ? "MAC" : "MACs"} into the checker`, "success");
+    window.scrollTo(0, 0);
+  }
+
   const single = runMode === "single";
   const stalker = mode === "stalker";
 
@@ -1781,7 +1809,8 @@ export default function HomePage() {
 
   const summary = stalker ? stalkerBulkSummary : xtreamBulkSummary;
 
-  const eyebrow = mode === "base64" ? "Base64" : `${stalker ? "Stalker" : "Xtream"} ${single ? "login" : "bulk"}`;
+  const eyebrow =
+    mode === "base64" ? "Base64" : mode === "import" ? "Bulk import" : `${stalker ? "Stalker" : "Xtream"} ${single ? "login" : "bulk"}`;
   const actions = (
     <>
       <div className="pair">
@@ -1827,6 +1856,7 @@ export default function HomePage() {
               ["xtream", "Xtream"],
               ["stalker", "Stalker (MAC)"],
               ["base64", "Base64"],
+              ["import", "Bulk import"],
             ] as const
           ).map(([key, label]) => (
             <button key={key} type="button" aria-current={mode === key ? "page" : undefined} onClick={() => setMode(key)} disabled={busy}>
@@ -1837,7 +1867,7 @@ export default function HomePage() {
         <ThemeButton />
       </header>
 
-      <main className="split" data-view={mode === "base64" ? "base64" : runMode}>
+      <main className="split" data-view={mode === "base64" ? "base64" : mode === "import" ? "import" : runMode}>
         <div className="formSide">
           <div className="intro">
             <h2 className="eyebrow">{eyebrow}</h2>
@@ -1850,6 +1880,8 @@ export default function HomePage() {
                   Encode
                 </button>
               </div>
+            ) : mode === "import" ? (
+              <p className="muted">Paste a big list, split it into checkable batches of 50. Nothing is checked here.</p>
             ) : (
               <div className="toggle" role="group" aria-label="One login or many">
                 <button type="button" className="btn" aria-pressed={single} onClick={() => setRunMode("single")} disabled={busy}>
@@ -1888,7 +1920,7 @@ export default function HomePage() {
             </div>
           ) : null}
 
-          {mode !== "base64" && single ? (
+          {mode !== "base64" && mode !== "import" && single ? (
             <form
               className="fields"
               noValidate
@@ -1955,7 +1987,7 @@ export default function HomePage() {
             </form>
           ) : null}
 
-          {mode !== "base64" && !single ? (
+          {mode !== "base64" && mode !== "import" && !single ? (
             <div className="fields">
               {stalker ? (
                 <Field
@@ -2101,8 +2133,14 @@ export default function HomePage() {
             </div>
           ) : null}
 
+          {mode === "import" ? (
+            <BulkImport onLoadXtream={loadXtreamBatch} onLoadStalker={loadStalkerBatch} onCopy={copyText} />
+          ) : null}
+
           <footer className="foot muted">
-            <span>{mode === "base64" ? "Everything here happens in your browser." : "Logins are saved only in your browser."}</span>
+            <span>
+              {mode === "base64" || mode === "import" ? "Everything here happens in your browser." : "Logins are saved only in your browser."}
+            </span>
             <span className="links">
               <a href="https://github.com/iptv-org/awesome-iptv" target="_blank" rel="noreferrer">
                 Resources
@@ -2115,7 +2153,7 @@ export default function HomePage() {
         </div>
 
         <div className="resultSide">
-          {mode === "base64" ? (
+          {mode === "import" ? null : mode === "base64" ? (
             base64Output ? (
               <section className="panel">
                 <div className="panelHead">

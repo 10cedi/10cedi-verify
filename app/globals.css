@@ -205,15 +205,28 @@ pre {
 
 /* An upright iPad is wide enough for one login beside its result. */
 @media (min-width: 720px) {
-  .split:not([data-view="bulk"]) {
+  .split:not([data-view="bulk"]):not([data-view="import"]) {
     grid-template-columns: minmax(270px, 1fr) minmax(0, 1.7fr);
     grid-template-rows: auto;
   }
 
-  .split:not([data-view="bulk"]) .resultSide {
+  .split:not([data-view="bulk"]):not([data-view="import"]) .resultSide {
     border-top: 0;
     border-left: 1px solid var(--line);
   }
+}
+
+/* Bulk import is a single full-width column; it has no result side. */
+.split[data-view="import"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.split[data-view="import"] .resultSide {
+  display: none;
+}
+
+.split[data-view="import"] .lines {
+  height: 160px;
 }
 
 /* The bulk table needs the full width there, so the form goes on top in two columns. */
