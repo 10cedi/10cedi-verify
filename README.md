@@ -32,7 +32,7 @@
 
 ## 🎯 Overview
 
-CediCheck is a professional-grade IPTV credential validation tool with advanced Base64 decoding capabilities and Reddit integration. Built with Next.js and React, it provides a secure, performant interface for validating Xtream Codes and Stalker/MAG portal credentials.
+CediCheck is a professional-grade IPTV credential validation tool with advanced Base64 decoding capabilities. Built with Next.js and React, it provides a secure, performant interface for validating Xtream Codes and Stalker/MAG portal credentials.
 
 ### What It Does
 
@@ -77,9 +77,10 @@ CediCheck is a professional-grade IPTV credential validation tool with advanced 
 ### 🔐 Security Features
 
 - **Cloudflare Turnstile** human verification
-- **Signed HttpOnly cookies** (5-minute validity)
+- **Signed HttpOnly cookies** (valid for 1,000 seconds, about 17 minutes)
 - **Per-IP rate limiting** (in-memory)
-- **SSRF protections** on `/api/image` endpoint
+- **Image proxy limits**: `/api/image` fetches from public addresses only, checks every redirect, passes on real images only (up to 5 MB) and marks them so a browser never runs them as a page
+- **Browser headers**: no framing by other sites, no file type guessing, and no listing by search engines
 - **No credential storage** - server-side stateless
 
 ### 🔧 Base64 Decoder
@@ -223,7 +224,7 @@ User Request → Turnstile Check → Cookie Validation → API Access
 
 - **Per-IP limits**: In-memory tracking
 - **Time window**: 60 seconds
-- **Max requests**: 120 per window (login checks and image API), 20 per window (channel lists), 10 per minute (Reddit API)
+- **Max requests**: 120 per window (login checks and image API), 20 per window (channel lists)
 
 ### Protected Endpoints
 
@@ -231,8 +232,7 @@ User Request → Turnstile Check → Cookie Validation → API Access
 |----------|------------|
 | `/api/check/*` | Turnstile + Cookie + Rate Limit |
 | `/api/playlist/*` | Turnstile + Cookie + Rate Limit |
-| `/api/fetch-reddit` | Turnstile + Cookie + Rate Limit |
-| `/api/image` | Client header + Rate Limit |
+| `/api/image` | Client header + Rate Limit + public addresses and images only |
 
 ---
 
@@ -282,7 +282,6 @@ X-ZoneNew-Client: 1
 │   │   ├── check/               # Credential validation
 │   │   │   ├── xtream/
 │   │   │   └── stalker/
-│   │   ├── fetch-reddit/        # Reddit integration
 │   │   ├── image/               # Image proxy
 │   │   ├── playlist/            # Playlist APIs
 │   │   │   ├── xtream/

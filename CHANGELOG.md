@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- **Channel logos**: The logo loader (`/api/image`) now passes on real images only, never web pages, and tells the browser not to run them. Before, a crafted link to it could run another site's script as CediCheck and read the saved login
+- **Public addresses only**: The logo loader checks where a name really points, and every redirect, before it fetches, so it can no longer be aimed at private network addresses. Downloads stop at 5 MB
+- **Human check page**: `/verify` only returns to pages on this site. Links such as `/verify?returnTo=//example.com` no longer forward to another website. Its text now gives the real time before the next check
+- **Browser protections**: Other sites cannot show CediCheck inside a frame, and search engines are told not to list it
+
+### Removed
+
+- **Reddit fetcher**: The unused `/api/fetch-reddit` address is gone
+
 ### Fixed
 
 - **Big bulk checks**: The server now allows 120 checks a minute instead of 30, and the page waits and tries again when it reaches the limit, instead of marking good logins as failed
