@@ -1,0 +1,175 @@
+"""The awkward paths: paste a login, the logo loader under attack, the /verify page, browser protections and bot blocking.\nGroups: paste, security, bots. Uses mock-edge.js.
+
+Run with tests/browser/run.sh, which builds the site and starts the servers these tests expect.
+"""
+import os,sys,re,time,json
+from urllib.parse import quote
+from playwright.sync_api import sync_playwright, expect
+A,B='http://localhost:3201','http://localhost:3202'; S='http://localhost:4001'  # A: human check off. B: human check on. S: the fake IPTV server.
+only=sys.argv[1]
+expect.set_options(timeout=7000)
+# A real browser's name. The site refuses headless browsers and scripts by name (lib/bots.ts).
+MAC='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
+def check(n,f):
+    try: r=f(); print('PASS',n,'::',r if r is not None else '')
+    except Exception as e: print('FAIL',n,'::',str(e)[:900].replace('\n',' | '))
+with sync_playwright() as p:
+    br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--no-proxy-server'])
+    k=[0]
+    def new(base=A,w=1280,h=900,ua=MAC,init=None,**kw):
+        # Each page gets its own visitor address, so one test cannot use up another's rate limit.
+        k[0]+=1
+        c=br.new_context(viewport={'width':w,'height':h},extra_http_headers={'x-forwarded-for':f'10.{len(only)}.{ord(only[0])}.{k[0]}'},user_agent=ua,permissions=['clipboard-read','clipboard-write'],**kw)
+        c.route('**/_vercel/**',lambda r:r.abort())
+        pg=c.new_page(); pg.errs=[]
+        # The Save to Mac link would leave the page in a test browser, so it is caught and kept in window.__link.
+        pg.add_init_script("const o=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(!this.href.startsWith('cedicheck:'))return o.call(this);window.__link=this.href}")
+        if init: pg.add_init_script(init)
+        pg.on('pageerror',lambda e:pg.errs.append('pageerror '+str(e)[:200])); pg.on('console',lambda m:pg.errs.append(m.text[:200]) if m.type=='error' and '_vercel' not in (m.location or {}).get('url','') else None)
+        if base: pg.goto(base); pg.wait_for_load_state('networkidle')
+        return pg
+    def api(): return br.new_context(user_agent=MAC).request
+    def fill(pg,u='bob',pw='pw',srv=S):
+        pg.get_by_label('Server URL').fill(srv); pg.get_by_label('Username').fill(u); pg.get_by_label('Password').fill(pw)
+    def login(pg,u='bob',pw='pw',srv=S):
+        fill(pg,u,pw,srv); pg.get_by_role('button',name='Check',exact=True).click()
+    def bulk(pg,names):
+        pg.get_by_role('button',name='Bulk',exact=True).click(); pg.locator('#lines').fill('\n'.join(f'{S}/get.php?username={n}&password={pw}' for n,pw in names)); pg.get_by_role('button',name='Check all').click()
+    def paste(pg,label,text):
+        pg.evaluate('t=>navigator.clipboard.writeText(t)',text); pg.get_by_label(label).click(); pg.keyboard.press('Control+V'); pg.wait_for_timeout(300)
+    def vals(pg,*labels): return [pg.get_by_label(l).input_value() for l in labels]
+    PUB='http://pub.test:4001'  # stands in for a public website; see stub-cloudflare.js
+    if only=='forms':
+        def p1():
+            pg=new(); paste(pg,'Server URL',S+'/get.php?username=livingroom&password=p%40ss%2Bw%20rd&type=m3u_plus'); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'livingroom','p@ss+w rd'],v
+            pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_text('days left')).to_be_visible()
+            pg.get_by_role('button',name='Sport').click(); expect(pg.get_by_text('BBC One')).to_be_visible(); h=pg.locator('a[title="Play in IINA"]').last.get_attribute('href'); c=pg.evaluate("()=>window.__c"); return h
+        check('paste Xtream link with special characters, check, play link',p1)
+        def p2():
+            pg=new(); paste(pg,'Server URL','Portal: http://localhost:4001/c\nMAC: 00-1a-79-aa-bb-cc'); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v
+            pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_text('1 Jun 2027')).to_be_visible()
+        check('paste Stalker login on the Xtream page switches page',p2)
+        def p3():
+            pg=new(); paste(pg,'Server URL',S); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'',''],v
+        check('plain address pastes as normal',p3)
+        def p4():
+            pg=new(); pg.get_by_role('button',name='Stalker (MAC)').click(); paste(pg,'Portal URL','M3U:'+S+'/get.php?username=a&password=pw&type=m3u_plus&output=ts'); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
+        check('Xtream link with label, pasted on Stalker page',p4)
+        def p5():
+            pg=new(); paste(pg,'Server URL','localhost:4001/get.php?username=a&password=pw'); return vals(pg,'Server URL','Username','Password')
+        check('INFO link without http://',p5)
+        def p6():
+            pg=new(); paste(pg,'Username',S+'/get.php?username=a&password=pw'); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
+            pg=new(); paste(pg,'Password',S+'/get.php?username=b&password=pw2'); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'b','pw2'],v
+            pg=new(); pg.get_by_role('button',name='Stalker (MAC)').click(); paste(pg,'MAC address','http://localhost:4001/c\n00:1A:79:AA:BB:CC'); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v
+            pg=new(); paste(pg,'Password','just-a-password'); paste(pg,'Username','someone'); v=vals(pg,'Server URL','Username','Password'); assert v==['','someone','just-a-password'],v
+        check('a whole login pasted into Username, Password or MAC address fills the form; plain text pastes as normal',p6)
+        def p7():
+            pg=new(); paste(pg,'Server URL',S+'/get.php?username=a&password=pw\n'+S+'/get.php?username=b&password=pw'); return vals(pg,'Server URL','Username','Password')
+        check('INFO two logins pasted into single',p7)
+        def p8():
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); paste(pg,'Server URL',S+'/get.php?username=zed&password=pw'); assert pg.get_by_text('days left').count()==0; return vals(pg,'Username')
+        check('pasting a new login clears the old result',p8)
+        def p9():
+            pg=new(); paste(pg,'Server URL',S+'/get.php?username=a&password=p#w&x'); return vals(pg,'Server URL','Username','Password')
+        check('INFO password with unencoded # and &',p9)
+        def p10():
+            pg=new(); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.evaluate('t=>navigator.clipboard.writeText(t)','http://localhost:4001/c\n00:1A:79:AA:BB:CC'); pg.locator('#lines').click(); pg.keyboard.press('Control+V'); return pg.locator('#lines').input_value()
+        check('INFO paste in bulk box is left alone',p10)
+        def sv():
+            pg=new(); bulk(pg,[('a','pw'),('b','no'),('old','pw')]); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible(); pg.get_by_role('button',name=re.compile('^Failed')).click(); pg.get_by_role('button',name='Save to Mac').click()
+            d=json.loads(pg.evaluate("atob(__link.split('data=')[1].replace(/-/g,'+').replace(/_/g,'/'))")); return [(l['username'],l['status'],l['reason'],l['expires']) for l in d['logins']]
+        check('Save to Mac sends only filtered rows, with reasons',sv)
+        def sv2():
+            pg=new(); bulk(pg,[(f'user{i}longername','pw') for i in range(50)]); expect(pg.get_by_text('50 of 50',exact=True)).to_be_visible(timeout=20000); pg.get_by_role('button',name='Save to Mac').click(); return 'link length for 50 logins: %d characters'%pg.evaluate('__link.length')
+        check('INFO Save to Mac link size',sv2)
+
+        def tap():
+            pg=new(w=820,h=1180,has_touch=True); bulk(pg,[('a','pw'),('b','no')]); expect(pg.get_by_text('2 of 2',exact=True)).to_be_visible()
+            hgt=pg.evaluate("(()=>{const b=document.querySelector('.bulk .cMain button');const r=b.getBoundingClientRect();const a=getComputedStyle(b,'::after');return r.height-parseFloat(a.top)-parseFloat(a.bottom)})()"); assert hgt>=44,hgt
+            x=pg.locator('.bulk .cMain button').first.bounding_box(); pg.touchscreen.tap(x['x']+10,x['y']-8); expect(pg.get_by_label('Username')).to_have_value('a'); return 'tap area %dpx tall'%hgt
+        check('iPad: the login links in the bulk table are big enough to tap',tap)
+    if only=='security':
+        rq=api()
+        def img(u,base=A): return rq.get(f'{base}/api/image?client=1',params={'url':u})
+        def want(u,status,typ=None):
+            r=img(u); assert r.status==status,(u,r.status,r.text()[:80])
+            if typ: assert r.headers['content-type']==typ,(u,r.headers['content-type'])
+            return r
+        def good():
+            r=want(PUB+'/logo.png',200,'image/png'); h=r.headers
+            assert 'sandbox' in h['content-security-policy'] and h['x-content-type-options']=='nosniff' and h['cache-control']=='private, max-age=86400',h
+            want(PUB+'/logo.svg',200,'image/svg+xml'); want(PUB+'/redir-ok',200,'image/png'); want(PUB+'/mislabelled',200,'image/png')
+        check('real images still come through (PNG, SVG, after a redirect, with a wrong label)',good)
+        def notimg():
+            for u in ('/evil.html','/fake.png','/secret'): r=want(PUB+u,415); assert 'STOLEN' not in r.text() and 'TOPSECRET' not in r.text()
+            want(PUB+'/big',413); want(PUB+'/loop',502)
+        check('web pages, text, oversized files and redirect loops are refused',notimg)
+        def private():
+            out={}
+            for u in ('http://vm:4001/secret','http://mix.test:4001/secret',PUB+'/redir',PUB+'/redir-name','http://127.0.0.1:4001/secret','http://[::1]:4001/secret','http://[::ffff:127.0.0.1]:4001/secret','http://2130706433:4001/secret','http://0x7f.1:4001/secret','http://169.254.169.254/latest/meta-data/','http://localhost:4001/secret','http://[fd00::1]/x','http://100.64.0.1/x','file:///etc/passwd'):
+                r=img(u); assert r.status==400 and 'TOPSECRET' not in r.text(),(u,r.status,r.text()[:60]); out[u]=r.json()['error']
+            return set(out.values())
+        check('private addresses are refused, by name, by redirect and by number',private)
+        def page_attack():
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); out={}
+            pg.goto(f'{A}/api/image?client=1&url={PUB}/evil.html'); pg.wait_for_timeout(400); out['html']=pg.title()[:30]; assert 'STOLEN' not in pg.title()
+            pg.goto(f'{A}/api/image?client=1&url={PUB}/evil.svg'); pg.wait_for_timeout(600)
+            try: x=pg.evaluate("document.documentElement.getAttribute('data-x')")
+            except Exception as e: x='(page scripts blocked)'
+            assert not (x or '').startswith('SVG'),x; out['svg']=x; return out
+        check('opening a crafted link no longer runs a script or reads the saved login',page_attack)
+        def logos():
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport').click(); expect(pg.get_by_text('BBC One')).to_be_visible(); pg.wait_for_timeout(800)
+            w=pg.evaluate("[...document.querySelectorAll('img')].filter(i=>i.src.includes('/api/image')).map(i=>[i.naturalWidth,getComputedStyle(i).display])"); assert len(w)==2 and all(x[0]>0 for x in w),w; return w
+        check('channel logos still show in the list (PNG and SVG)',logos)
+        def verify():
+            out={}
+            for base in (A,B):
+                for v in ('//example.com/x','/\\example.com/x','/%09/example.com/x','https://example.com/x','/?a=1'):
+                    pg=new(None); pg.route('**://example.com/**',lambda r:r.fulfill(body='EXTERNAL SITE')); pg.goto(f'{base}/verify?returnTo='+quote(v,safe='')); pg.wait_for_timeout(1500)
+                    if base==B:
+                        expect(pg.get_by_text('about 17 minutes')).to_be_visible(); pg.get_by_role('button',name='Back').click(); pg.wait_for_timeout(700)
+                    assert pg.url.startswith(base+'/') and 'verify' not in pg.url.split('?')[0],(v,pg.url); out[base[-4:]+' '+v]=pg.url[len(base):]
+            return out
+        check('/verify only returns to this site, and gives the real time',verify)
+        def headers():
+            for u in ('/','/verify','/api/check-verification'):
+                h=rq.get(A+u).headers; assert h.get('x-frame-options')=='DENY' and h.get('x-content-type-options')=='nosniff' and h.get('x-robots-tag','').startswith('noindex, nofollow') and 'x-powered-by' not in h,(u,h)
+            assert rq.post(A+'/api/fetch-reddit',data={'url':'https://reddit.com/r/x'}).status==404
+            pg=new(None); pg.set_content(f'<iframe src="{A}/" width=800 height=600></iframe>'); pg.wait_for_timeout(1200); return 'frames: %d, framed page text: %r'%(len(pg.frames),pg.frames[-1].evaluate('document.body?document.body.innerText.slice(0,20):""') if len(pg.frames)>1 else '')
+        check('browser protections on every page, Reddit address gone',headers)
+        def smoke():
+            pg=new(); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.locator('#lines').fill('\n'.join(f'{S}/get.php?username={n}&password=pw' for n in ('a','soon','old'))); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible()
+            pg.get_by_role('button',name='Stalker (MAC)').click(); pg.get_by_role('button',name='Single',exact=True).click(); pg.get_by_label('Portal URL').fill(S+'/c'); pg.get_by_label('MAC address').fill('00:1A:79:AA:BB:CC'); pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_text('days left')).to_be_visible()
+            pg=new(B); expect(pg.get_by_text('Quick human check')).to_be_visible()
+        check('checks still work (Xtream bulk, Stalker single, human check shown)',smoke)
+    if only=='bots':
+        HOME=lambda ua: br.new_context(user_agent=ua).request
+        BOTS={'GPTBot':'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)','ClaudeBot':'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)','ChatGPT-User':'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)','PerplexityBot':'Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)','Bytespider':'Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)','CCBot':'CCBot/2.0 (https://commoncrawl.org/faq/)','meta-externalagent':'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)','python-requests':'python-requests/2.32.3','curl':'curl/8.5.0','headless Chrome':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36','Scrapy':'Scrapy/2.11 (+https://scrapy.org)'}
+        PEOPLE={'Safari on Mac':MAC,'Safari on iPad':'Mozilla/5.0 (iPad; CPU OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1','Chrome':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36','Firefox':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0','Googlebot (may look, told not to list)':'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'}
+        def refused():
+            for name,ua in BOTS.items():
+                rq=HOME(ua)
+                for base in (A,B):
+                    r=rq.get(base+'/'); assert r.status==403 and 'CediCheck' not in r.text(),(name,base,r.status)
+                    assert rq.get(base+'/verify').status==403,(name,'verify')
+                    assert rq.post(base+'/api/check/xtream',headers={'x-zonenew-client':'1'},data={'url':S,'username':'bob','password':'pw'}).status==403,(name,'check')
+                    assert rq.get(base+'/api/image?client=1&url='+PUB+'/logo.png').status==403,(name,'image')
+            return '%d bots and tools, 4 addresses each, on both servers'%len(BOTS)
+        check('AI bots and scraping tools are refused everywhere',refused)
+        def robots():
+            for ua in (BOTS['GPTBot'],BOTS['curl'],MAC):
+                r=HOME(ua).get(A+'/robots.txt'); t=r.text(); assert r.status==200 and r.headers['content-type'].startswith('text/plain'),r.status
+            for n in ('GPTBot','ClaudeBot','Claude-User','ChatGPT-User','PerplexityBot','Google-Extended','Applebot-Extended','CCBot','Bytespider','meta-externalagent'): assert f'User-agent: {n}\n' in t,n
+            ai,search,rest=t.split('\n\n# ')[1:4]; assert ai.rstrip().endswith('Disallow: /') and 'Googlebot' in search and search.rstrip().endswith('Allow: /') and 'User-agent: *' in rest and rest.rstrip().endswith('Disallow: /'),t[-400:]
+            assert t.count('Content-Signal: search=no, ai-input=no, ai-train=no')==2; return '%d names listed'%t.count('User-agent: ')
+        check('robots.txt tells AI bots and everyone else to stay out, and anyone can read it',robots)
+        def people():
+            for name,ua in PEOPLE.items():
+                r=HOME(ua).get(A+'/'); h=r.headers; assert r.status==200 and 'CediCheck' in r.text(),(name,r.status)
+                assert 'noai' in h['x-robots-tag'] and 'noindex' in h['x-robots-tag'] and h['tdm-reservation']=='1',h
+                assert re.search(r'<meta name="robots" content="noindex, nofollow[^"]*noai',r.text()),name
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); assert not pg.errs,pg.errs
+        check('real browsers get in, and every page carries the do-not-list and no-AI signals',people)
+    br.close()

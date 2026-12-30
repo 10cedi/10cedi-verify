@@ -13,6 +13,8 @@ const enableSpeedInsights = process.env.NEXT_PUBLIC_ENABLE_VERCEL_SPEED_INSIGHTS
 export const metadata: Metadata = {
   title: "CediCheck",
   description: "Professional IPTV credential validator with smart Base64 decoding — Xtream Codes + Stalker/MAG portal checker",
+  // The same "do not list or use" instruction as the X-Robots-Tag header, for readers that only look at the page.
+  robots: "noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

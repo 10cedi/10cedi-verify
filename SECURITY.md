@@ -21,8 +21,6 @@ We take security seriously and appreciate your help in disclosing issues respons
 | Method | Contact |
 |--------|---------|
 | **Preferred** | Private GitHub Security Advisory |
-| **Email** | security@zone-new.com (example) |
-| **Encrypted** | PGP Key: [Download](https://zone-new.com/pgp.asc) |
 
 ### What to Include
 
@@ -140,8 +138,6 @@ We thank the following security researchers for their responsible disclosures:
 
 ## 📞 Contact
 
-- 📧 **Security Email**: security@zone-new.com
-- 🔐 **PGP Fingerprint**: `A1B2 C3D4 E5F6 7890 1234 A1B2 C3D4 E5F6 7890 1234`
 - 🐛 **GitHub Security**: Use "Report a vulnerability" button
 
 ---

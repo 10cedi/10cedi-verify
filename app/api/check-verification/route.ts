@@ -10,7 +10,7 @@ export async function GET(req: Request) {
       verified,
       timestamp: now 
     });
-  } catch (error) {
+  } catch {
     // If verification check fails (e.g., missing config), treat as unverified
     return NextResponse.json({ 
       verified: false,

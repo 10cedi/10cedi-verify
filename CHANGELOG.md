@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Bots
+
+- **AI bots are refused**: Over 200 AI crawlers, assistants and agents, and common scraping tools, get a 403 on every page and check. The list is in `lib/bots.ts`
+- **robots.txt**: Tells AI bots, and every other bot, to stay out. Google, Bing and a few other search engines may fetch a page only so they read the instruction not to list the site
+- **No-AI signals**: Every page says not to list, cache, preview or use it for AI, in a header and in the page itself, and carries the EU text and data mining opt-out
+
+### Single login
+
+- **Paste into any box**: A whole login pasted into Username, Password or MAC address now fills the form, the same as the address box
+
+### Look
+
+- **iPad**: The login links in the bulk table take a tap across a 44px tall area
+- **Light mode**: The green text is slightly darker so it passes the contrast guideline
+
+### Housekeeping
+
+- **Browser tests**: The tests are saved in `tests/browser`, with one script to run them all
+- **Code-style check**: The existing errors are fixed and builds no longer skip the check
+- **Docs**: Placeholder email addresses and the old folder list are gone from the README, SECURITY, CONTRIBUTING and CODE_OF_CONDUCT files
+
 ### Security
 
 - **Channel logos**: The logo loader (`/api/image`) now passes on real images only, never web pages, and tells the browser not to run them. Before, a crafted link to it could run another site's script as CediCheck and read the saved login

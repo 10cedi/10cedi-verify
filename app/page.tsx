@@ -118,6 +118,11 @@ export default function HomePage() {
 
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" | "warning" } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((msg: string, type: "success" | "error" | "info" | "warning" = "info") => {
+    setToast({ message: msg, type });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2500);
+  }, []);
 
   const [stalkerGenres, setStalkerGenres] = useState<Group[]>([]);
   const [stalkerGenreId, setStalkerGenreId] = useState<string>("");
@@ -253,7 +258,7 @@ export default function HomePage() {
       setDetectedType("none");
       setValidationStatus("invalid");
     }
-  }, [base64Input]);
+  }, [base64Input, showToast]);
 
   const acceptToken = useCallback((token: string) => {
     setTurnstileToken(token);
@@ -297,7 +302,7 @@ export default function HomePage() {
     };
 
     submitVerification();
-  }, [turnstileToken, verifying]);
+  }, [turnstileToken, verifying, showToast]);
 
   useEffect(() => {
     try {
@@ -987,12 +992,6 @@ export default function HomePage() {
     resetPlaylistState();
   }, [mode, runMode, resetPlaylistState]);
 
-  const showToast = useCallback((msg: string, type: "success" | "error" | "info" | "warning" = "info") => {
-    setToast({ message: msg, type });
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2500);
-  }, []);
-
   async function loadXtreamCategories() {
     // Loads Xtream live categories. If we have a remembered categoryId for this server,
     // we auto-select it and immediately load channels to reduce clicks.
@@ -1625,7 +1624,7 @@ export default function HomePage() {
     window.scrollTo(0, 0);
   }
 
-  /** Fills every field when a whole login is pasted into the address box. Any other paste goes in as normal. */
+  /** Fills every field when a whole login is pasted into any box of the single form. Any other paste goes in as normal. */
   function pasteLogin(e: ClipboardEvent<HTMLInputElement>) {
     const login = parsePastedLogin(e.clipboardData.getData("text"));
     if (!login) return;
@@ -1886,6 +1885,7 @@ export default function HomePage() {
                     label="MAC address"
                     value={stalkerSingle.mac}
                     onChange={(mac) => setStalkerSingle({ ...stalkerSingle, mac })}
+                    onPaste={pasteLogin}
                     placeholder="00:1A:2B:3C:4D:5E"
                     error={submitted ? fieldError(stalkerSingle.mac, normalizeMac) : ""}
                   />
@@ -1905,6 +1905,7 @@ export default function HomePage() {
                     label="Username"
                     value={xtreamSingle.username}
                     onChange={(username) => setXtreamSingle({ ...xtreamSingle, username })}
+                    onPaste={pasteLogin}
                     placeholder="username"
                     error={fieldError(xtreamSingle.username, required("Username"))}
                   />
@@ -1912,6 +1913,7 @@ export default function HomePage() {
                     label="Password"
                     value={xtreamSingle.password}
                     onChange={(password) => setXtreamSingle({ ...xtreamSingle, password })}
+                    onPaste={pasteLogin}
                     placeholder="password"
                     error={fieldError(xtreamSingle.password, required("Password"))}
                   />
