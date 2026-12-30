@@ -17,7 +17,7 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   (cd "$ROOT" && env -u NEXT_PUBLIC_TURNSTILE_SITE_KEY $NEXT build >"$T/.build-a.log" 2>&1) || { tail -20 "$T/.build-a.log"; exit 1; }
   echo "Building a copy (human check on)…"
   rm -rf "$W"; mkdir -p "$W"; rm -f "$T"/.out.*
-  (cd "$ROOT" && cp -r app components lib proxy.ts next.config.mjs package.json tsconfig.json next-env.d.ts "$W/")
+  (cd "$ROOT" && cp -r app components lib public proxy.ts next.config.mjs package.json tsconfig.json next-env.d.ts "$W/")
   (cd "$W" && NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA $NEXT build >"$T/.build-b.log" 2>&1) || { tail -20 "$T/.build-b.log"; exit 1; }
 fi
 

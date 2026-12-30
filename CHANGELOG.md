@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Dock icon**: Adding the site to the Dock in Safari, or to the Home Screen on an iPad, now uses the CediCheck logo instead of a plain letter "C"
 - **Bulk runs carry on**: When the human check runs out in the middle of a bulk run, passing it again carries on with the logins that were not checked yet. Before, the run had to be started again from the top
 - **Browsing channels**: The limit is 60 channel lists a minute instead of 20, and the page waits and tries again when it is reached instead of showing "Too many requests"
 - **Play and copy links**: The channel list and its Play and copy links stay with the login that was checked, even if the form is edited afterwards
