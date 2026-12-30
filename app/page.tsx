@@ -134,6 +134,9 @@ export default function HomePage() {
   const [stalkerNoList, setStalkerNoList] = useState(false);
   const [stalkerChannels, setStalkerChannels] = useState<Channel[]>([]);
 
+  // Channel groups of the checked login that Save to Mac sends along as tags.
+  const [tags, setTags] = useState<string[]>([]);
+
 
 
   // Proactive verification state
@@ -996,6 +999,7 @@ export default function HomePage() {
     setStalkerNoList(false);
     setStalkerChannels([]);
     setStalkerGenreId("");
+    setTags([]);
   }, []);
 
   useEffect(() => {
@@ -1697,7 +1701,7 @@ export default function HomePage() {
   );
 
   // The offer to download belongs to the results on screen when Save to Mac was pressed.
-  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, singleResult]);
+  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, singleResult, tags]);
 
   function resultRows(): BulkRowResult[] {
     if (!single) return shownRows;
@@ -1719,7 +1723,7 @@ export default function HomePage() {
 
   function saveToMac() {
     const from = single ? { ...checkedLogin, checkedAt } : bulkRun;
-    const logins = savedLogins(resultRows(), from.portalUrl);
+    const logins = savedLogins(resultRows(), from.portalUrl, single && showSingle ? tags : []);
     if (logins.length === 0) {
       showToast("No checked logins to save", "error");
       return;
@@ -1730,6 +1734,10 @@ export default function HomePage() {
     a.href = appLink(data);
     a.click();
     showToast(`Sending ${logins.length} ${logins.length === 1 ? "login" : "logins"} to the Mac app`, "info");
+  }
+
+  function toggleTag(name: string) {
+    setTags((now) => (now.includes(name) ? now.filter((t) => t !== name) : [...now, name]));
   }
 
   function downloadForMac(data: string) {
@@ -2161,6 +2169,8 @@ export default function HomePage() {
                   channels={xtreamChannels}
                   busy={playlistBusy}
                   waiting={playlistWaiting}
+                  tags={tags}
+                  onTag={onMac ? toggleTag : undefined}
                   onPick={(id) => {
                     setXtreamCatId(id);
                     loadXtreamChannels(id);
@@ -2177,6 +2187,8 @@ export default function HomePage() {
                   channels={stalkerChannels}
                   busy={playlistBusy}
                   waiting={playlistWaiting}
+                  tags={tags}
+                  onTag={onMac ? toggleTag : undefined}
                   onPick={(id) => {
                     setStalkerGenreId(id);
                     loadStalkerChannels(id);

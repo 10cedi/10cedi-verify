@@ -43,7 +43,7 @@ with sync_playwright() as p:
         def p1():
             pg=new(); paste(pg,'Server URL',S+'/get.php?username=livingroom&password=p%40ss%2Bw%20rd&type=m3u_plus'); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'livingroom','p@ss+w rd'],v
             pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_text('days left')).to_be_visible()
-            pg.get_by_role('button',name='Sport').click(); expect(pg.get_by_text('BBC One')).to_be_visible(); h=pg.locator('a[title="Play in IINA"]').last.get_attribute('href'); c=pg.evaluate("()=>window.__c"); return h
+            pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible(); h=pg.locator('a[title="Play in IINA"]').last.get_attribute('href'); c=pg.evaluate("()=>window.__c"); return h
         check('paste Xtream link with special characters, check, play link',p1)
         def p2():
             pg=new(); paste(pg,'Server URL','Portal: http://localhost:4001/c\nMAC: 00-1a-79-aa-bb-cc'); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v
@@ -83,6 +83,24 @@ with sync_playwright() as p:
         def sv2():
             pg=new(); bulk(pg,[(f'user{i}longername','pw') for i in range(50)]); expect(pg.get_by_text('50 of 50',exact=True)).to_be_visible(timeout=20000); pg.get_by_role('button',name='Save to Mac').click(); return 'link length for 50 logins: %d characters'%pg.evaluate('__link.length')
         check('INFO Save to Mac link size',sv2)
+        SENT="JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(__link.split('data=')[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))).logins.map(l=>l.tags)"
+        def sent(pg): pg.get_by_role('button',name='Save to Mac').click(); return pg.evaluate(SENT)
+        def tag(pg,n): return pg.get_by_role('button',name='Tag '+n,exact=True)
+        def tg1():
+            pg=new(); login(pg,'tags'); expect(pg.get_by_role('button',name='UK | 24/7 Movies',exact=True)).to_be_visible(); assert sent(pg)==[[]]
+            for n in ('UK | 24/7 Movies','24-7 Shows','²⁴/⁷ Kids','Channel 247','24x7 Music'): assert tag(pg,n).count()==0,n
+            tag(pg,'UK | Sport 2024').click(); assert tag(pg,'News').count()==2; tag(pg,'News').first.click(); expect(pg.get_by_text('Pick a category')).to_be_visible(); assert sent(pg)==[['UK | Sport 2024','News']]
+            expect(pg.get_by_role('button',name='Download file')).to_be_visible(); pg.screenshot(path='tags.png',full_page=True); tag(pg,'Sport').click(); expect(pg.get_by_role('button',name='Download file')).to_have_count(0)
+            pg.get_by_role('button',name='Remove tag News').click(); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible(); assert sent(pg)==[['UK | Sport 2024','Sport']]
+            login(pg,'tags'); expect(tag(pg,'Sport')).to_be_visible(); assert sent(pg)==[[]]
+            tag(pg,'Sport').click(); login(pg,'tags','no'); expect(pg.get_by_text('Wrong username or password.')).to_be_visible(); assert sent(pg)==[[]]
+            login(pg,'tags'); tag(pg,'Sport').click(); bulk(pg,[('a','pw'),('b','no')]); expect(pg.get_by_text('2 of 2',exact=True)).to_be_visible(); assert sent(pg)==[[],[]]
+        check('tags: picked groups are sent once each, no 24/7 groups, none after a new, failed or bulk check',tg1)
+        def tg2():
+            pg=new(); pg.get_by_role('button',name='Stalker (MAC)').click(); pg.get_by_label('Portal URL').fill(S+'/c'); pg.get_by_label('MAC address').fill('00:1A:79:AA:BB:CC'); pg.get_by_role('button',name='Check',exact=True).click()
+            tag(pg,'Movies').click(); assert tag(pg,'24/7 Films').count()==0; assert sent(pg)==[['Movies']]
+            pg=new(ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',init="Object.defineProperty(navigator,'platform',{get:()=>'Win32'})"); login(pg); expect(pg.get_by_role('button',name='Sport',exact=True)).to_be_visible(); assert tag(pg,'Sport').count()==0
+        check('tags: Stalker genres too, and no tag buttons where Save to Mac is hidden',tg2)
 
         def tap():
             pg=new(w=820,h=1180,has_touch=True); bulk(pg,[('a','pw'),('b','no')]); expect(pg.get_by_text('2 of 2',exact=True)).to_be_visible()
@@ -120,7 +138,7 @@ with sync_playwright() as p:
             assert not (x or '').startswith('SVG'),x; out['svg']=x; return out
         check('opening a crafted link no longer runs a script or reads the saved login',page_attack)
         def logos():
-            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport').click(); expect(pg.get_by_text('BBC One')).to_be_visible(); pg.wait_for_timeout(800)
+            pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible(); pg.wait_for_timeout(800)
             w=pg.evaluate("[...document.querySelectorAll('img')].filter(i=>i.src.includes('/api/image')).map(i=>[i.naturalWidth,getComputedStyle(i).display])"); assert len(w)==2 and all(x[0]>0 for x in w),w; return w
         check('channel logos still show in the list (PNG and SVG)',logos)
         def verify():

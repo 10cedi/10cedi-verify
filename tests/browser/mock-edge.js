@@ -21,7 +21,7 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{
   if(n==='html'){r.setHeader('content-type','text/html');return r.end('<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx</center></body></html>')}
   if(n==='hang')return;
   if(g('password')!=='pw'&&g('password')!=='p@ss+w rd')return J({user_info:{auth:0}});
-  if(a==='get_live_categories')return J(Array.from({length:30},(_,i)=>({category_id:String(i+1),category_name:i==0?'News':i==1?'Sport':'Cat '+(i+1)})));
+  if(a==='get_live_categories')return J(Array.from({length:30},(_,i)=>({category_id:String(i+1),category_name:i==0?'News':i==1?'Sport':g('username')==='tags'&&i>1&&i<9?['UK | 24/7 Movies','24-7 Shows','²⁴/⁷ Kids','News','UK | Sport 2024','Channel 247','24x7 Music'][i-2]:'Cat '+(i+1)})));
   if(a==='get_live_streams'){const c=g('category_id');return J(c==='1'?Array.from({length:20000},(_,i)=>({stream_id:i+1,name:'Chan '+(i+1),category_id:c})):[{stream_id:1,name:'<img src=x onerror="document.title=\'XSS\'">',stream_icon:'http://pub.test:4001/logo.png',category_id:c},{stream_id:2,name:'BBC One',stream_icon:'http://pub.test:4001/logo.svg',category_id:c}])}
   const exp=n==='today'?fut(0.01):n==='tomorrow'?fut(1.2):n==='forever'?null:n==='old'?fut(-5):n==='soon'?fut(5):fut(45);
   const send=()=>J({user_info:{auth:1,status:n==='old'?'Expired':'Active',exp_date:exp,max_connections:'2',active_cons:n==='full'?'2':'1'},server_info:{url:'real.example',port:'8080',timezone:'Europe/London'}});
@@ -30,6 +30,6 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{
   if(a==='handshake')return J({js:{token:'T'}});if(a==='get_profile')return J({js:{}});
   if(a==='get_main_info')return J({js:bad?{}:{phone:mac.includes(':11')?'2027-01-10 00:00:00':'2027-06-01 00:00:00'}});
   if(a==='get_all_channels')return J({js:{data:bad?[]:[{id:1},{id:2}]}});
-  if(a==='get_genres')return J({js:bad?[]:[{id:'5',title:'Movies'}]});
+  if(a==='get_genres')return J({js:bad?[]:[{id:'5',title:'Movies'},{id:'6',title:'24/7 Films'}]});
   if(a==='get_ordered_list')return J({js:{total_items:2,max_page_items:14,data:g('p')<=1?[{id:1,name:'Film A'},{id:2,name:'Film B'}]:[]}});}
  r.statusCode=404;r.end('no')})}).listen(4001);
