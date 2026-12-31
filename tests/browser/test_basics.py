@@ -146,6 +146,14 @@ with sync_playwright() as p:
         def h2():
             pg=tpage(); expect(pg.get_by_text('WIDGET')).to_be_visible(); pg.evaluate("__t('bad')"); expect(pg.get_by_text('Verification failed.')).to_be_visible(); assert len(pg.sent)==1
         check('failed human check is refused',h2)
+        def h5():
+            pg=new(None); js="window.turnstile={render(e,o){e.textContent='WIDGET';window.__t=t=>o.callback(t);window.__err=c=>o['error-callback'](c);return 'x'},remove(){}};"
+            pg.route('https://challenges.cloudflare.com/**',lambda r:r.fulfill(content_type='text/javascript',body=js)); pg.goto(B); expect(pg.get_by_text('WIDGET')).to_be_visible(); alert=pg.locator('.verify [role=alert]')
+            assert pg.evaluate("__err('300030')") is True; expect(alert).to_have_text("Cloudflare is not sure yet that you are a person. It is still trying. If it shows a tick box, tick it. (Code 300030)")
+            pg.evaluate("__err('300030');__err('600010')"); expect(alert).to_contain_text('(Code 300030, 600010, failed 3 times)')
+            for c,t in (('200500','could not load'),('110600','ran out of time. It is still trying'),('110200','settings are wrong. Reload'),('200100','clock is wrong')): pg.evaluate(f"__err('{c}')"); expect(alert).to_contain_text(t)
+            pg.evaluate("__err()"); expect(alert).to_contain_text('none given'); pg.evaluate(f"__t('good{time.time()}e')"); expect(pg.get_by_text('WIDGET')).to_have_count(0); expect(alert).to_have_count(0)
+        check('a failing Cloudflare check says why, names its codes, and can still be passed',h5)
         def h3():
             r=api().post(B+'/api/check/xtream',headers={'x-zonenew-client':'1'},data={'url':S,'username':'bob','password':'pw'}); assert r.status==403,r.status
             r=api().post(B+'/api/check/xtream',headers={'x-zonenew-client':'1','cookie':f'zonenew_human={int(time.time())}.forged'},data={'url':S,'username':'bob','password':'pw'}); assert r.status==403,r.status
