@@ -14,12 +14,23 @@ There is no limit on how much you paste. A very large paste (over 20,000 lines) 
 
 ## The results
 
-- Every login goes into **one results table**, which fills in as the run goes. It is the same table as the Bulk checker's, so the Working and Failed filters, the expiry filter, sorting, **Copy results** and **Save to Mac** all work across the whole list.
+- Every login goes into **one results table**, which fills in as the run goes. It is the same table as the Bulk checker's, so the Working and Failed filters, the days left filter, the tick boxes, sorting, **Copy results** and **Save to Mac** all work across the whole list.
 - Xtream and Stalker logins get a table each, because their columns differ. With both kinds in the list, two buttons above the table switch between them.
 - The Stalker table covers **every portal in the list in one run**, and its Portal column says which portal each MAC belongs to. Copy results, Save to Mac and opening a row in the single tester all use that row's own portal.
 - **Stop** pauses the run. Logins that had no answer yet stay "Not checked"; they are never marked as failed. **Carry on** checks only those. Once every login has an answer the button reads **Check again** and starts from the top.
 - If the human check runs out during a run, the run pauses and carries on by itself once the check is passed again.
 - Save to Mac sends up to 50 logins in a link. A longer list is saved as a `logins.cedicheck` file for the app to open.
+
+## Picking rows and checking some again
+
+These work the same in the ordinary Bulk checker.
+
+- **Days left** takes a "from" and a "to", both included. Either can be left empty. **No expiry date** says whether logins with no date are shown. A range hides failed logins; with Failed selected the days filter is off.
+- Every row starts **ticked**. Copy results and Save to Mac take the rows that are showing and ticked, so untick the ones to leave out. The box above the table ticks or unticks every row showing. Rows hidden by a filter keep the tick they had, and ticks are kept after a reload. A new check of the whole list ticks everything again.
+- **Retry failed** checks every failed login in the table again, whatever the filters and ticks say. **Check ticked** does the same for the rows showing and ticked. Nothing else in the table changes, and a row keeps its old answer until the new one arrives, so **Stop** loses nothing.
+- **Check all** and **Check again** ignore the filters and ticks.
+- A failed row opens in the single tester, like a working one.
+- The date on the results is the date of the whole list. Checking only some rows again does not change it.
 
 ## Moving through a long list
 

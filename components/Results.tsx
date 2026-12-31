@@ -8,6 +8,8 @@ import {
   failReason,
   isExpired,
   isStalkerResult,
+  rowKey,
+  rowLogin,
   rowStatus,
   type ExpiryFilter,
   type RowStatus,
@@ -168,9 +170,14 @@ export function BulkResults({
   status,
   expiry,
   sort,
+  unticked,
+  rechecking,
   onStatus,
   onExpiry,
   onSort,
+  onUnticked,
+  onRecheck,
+  onStop,
   onOpen,
 }: {
   all: BulkRowResult[];
@@ -181,9 +188,16 @@ export function BulkResults({
   status: StatusFilter;
   expiry: ExpiryFilter;
   sort: SortState;
+  // Rows left out of Copy results, Save to Mac and Check ticked. Every other row is ticked.
+  unticked: ReadonlySet<string>;
+  // Rows being checked again that have no new answer yet. They keep their old one until then.
+  rechecking: ReadonlySet<string>;
   onStatus: (s: StatusFilter) => void;
   onExpiry: (e: ExpiryFilter) => void;
   onSort: (s: SortState) => void;
+  onUnticked: (keys: ReadonlySet<string>) => void;
+  onRecheck: (rows: BulkRowResult[]) => void;
+  onStop: () => void;
   onOpen: (row: BulkRowResult) => void;
 }) {
   const count = { working: 0, failed: 0, pending: 0 };
@@ -213,13 +227,27 @@ export function BulkResults({
     else onSort(null);
   }
 
+  const again = busy && rechecking.size > 0;
+  const failed = all.filter((r) => rowStatus(r.result) === "failed" && rowLogin(r));
+  const ticked = shown.filter((r) => !unticked.has(rowKey(r)));
+
+  /** Ticks or unticks these rows. Rows hidden by the filters keep the tick they had. */
+  function tick(rows: BulkRowResult[], on: boolean) {
+    const next = new Set(unticked);
+    for (const r of rows) {
+      if (on) next.delete(rowKey(r));
+      else next.add(rowKey(r));
+    }
+    onUnticked(next);
+  }
+
   const phoneSort = sort ? `${sort.key}:${sort.dir}` : "";
 
   return (
     <section className="panel bulk">
       <div className="panelHead">
         <h2 className="eyebrow">Results</h2>
-        <span className="muted">{busy ? (waiting ? "Waiting to continue" : "Checking now") : count.pending > 0 ? "Stopped" : when(checkedAt)}</span>
+        <span className="muted">{busy ? (waiting ? "Waiting to continue" : again ? `Checking again, ${rechecking.size} left` : "Checking now") : count.pending > 0 ? "Stopped" : when(checkedAt)}</span>
       </div>
       <div className="hero">
         <span className="giant">{count.working}</span>
@@ -255,15 +283,22 @@ export function BulkResults({
             </button>
           ))}
         </div>
-        <label>
-          Expires
-          <select value={expiry} onChange={(e) => onExpiry(e.target.value as ExpiryFilter)}>
-            <option value="any">Any time</option>
-            <option value="30">Next 30 days</option>
-            <option value="90">Next 90 days</option>
-            <option value="more">More than 90 days</option>
-          </select>
-        </label>
+        {/* A failed login has no days left to filter on. */}
+        <fieldset className="daysFilter" disabled={status === "failed"}>
+          <legend>Days left</legend>
+          <label>
+            from
+            <input type="number" inputMode="numeric" min={0} placeholder="0" aria-label="Days left, from" value={expiry.from} onChange={(e) => onExpiry({ ...expiry, from: e.target.value })} />
+          </label>
+          <label>
+            to
+            <input type="number" inputMode="numeric" min={0} placeholder="any" aria-label="Days left, to" value={expiry.to} onChange={(e) => onExpiry({ ...expiry, to: e.target.value })} />
+          </label>
+          <label className="tick">
+            <input type="checkbox" checked={expiry.undated} onChange={(e) => onExpiry({ ...expiry, undated: e.target.checked })} />
+            No expiry date
+          </label>
+        </fieldset>
         <label className="phoneSort">
           Sort
           <select value={phoneSort} onChange={(e) => onSort(PHONE_SORTS.find((s) => s.value === e.target.value)?.sort ?? null)}>
@@ -280,12 +315,47 @@ export function BulkResults({
         </span>
       </div>
 
+      <div className="tickBar">
+        <label className="tick">
+          <input
+            type="checkbox"
+            aria-label="Tick all rows showing"
+            checked={shown.length > 0 && ticked.length === shown.length}
+            disabled={shown.length === 0}
+            ref={(box) => {
+              if (box) box.indeterminate = ticked.length > 0 && ticked.length < shown.length;
+            }}
+            onChange={() => tick(shown, ticked.length < shown.length)}
+          />
+          <span role="status">
+            {ticked.length} of {shown.length} ticked
+          </span>
+        </label>
+        <span className="tickActions">
+          {again ? (
+            <button type="button" className="btn chip" onClick={onStop}>
+              Stop
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn chip" onClick={() => onRecheck(failed)} disabled={busy || failed.length === 0}>
+                Retry failed {failed.length}
+              </button>
+              <button type="button" className="btn chip" onClick={() => onRecheck(ticked)} disabled={busy || ticked.length === 0}>
+                Check ticked {ticked.length}
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+
       {shown.length === 0 ? (
         <p className="noMatch">No logins match these filters.</p>
       ) : (
         <table className={stalker ? "stalker" : undefined}>
           <thead>
             <tr>
+              <th scope="col" aria-label="Ticked" />
               {columns.map((c) => (
                 <th key={c.key} scope="col" aria-sort={sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                   <button type="button" onClick={() => clickHeading(c.key)}>
@@ -302,14 +372,24 @@ export function BulkResults({
               const portal = (r.portal || "").replace(/^https?:\/\//i, "");
               const login = stalker ? { main: r.input, sub: portal } : loginParts(r.input);
               const cell = (v?: string) => (v && v !== "N/A" ? v : "-");
-              const canOpen = s === "working" && !busy;
+              const canOpen = s !== "pending" && !busy && rowLogin(r) !== null;
+              const key = rowKey(r);
+              const on = !unticked.has(key);
+              const waitingAgain = again && rechecking.has(key);
               return (
                 <tr
                   key={`${r.lineNumber ?? i}-${r.input}`}
                   className={canOpen ? "canOpen" : undefined}
+                  data-ticked={on}
                   // The button's click lands here too. Selecting text in a row should not open it.
                   onClick={canOpen ? () => window.getSelection()?.isCollapsed !== false && onOpen(r) : undefined}
                 >
+                  {/* A tap that just misses the box must not open the row. */}
+                  <td className="cTick" onClick={(e) => e.stopPropagation()}>
+                    <label className="tick">
+                      <input type="checkbox" aria-label={`Tick ${[login.main, login.sub].filter(Boolean).join(", ")}`} checked={on} onChange={(e) => tick([r], e.target.checked)} />
+                    </label>
+                  </td>
                   <td>
                     <div className="cMain">
                       {canOpen ? (
@@ -325,9 +405,9 @@ export function BulkResults({
                   </td>
                   <td>
                     <div className="cStatus">
-                      <Mark status={s}>{s === "working" ? "Working" : s === "failed" ? "Failed" : busy ? "Checking" : "Not checked"}</Mark>
+                      <Mark status={waitingAgain ? "pending" : s}>{waitingAgain ? "Checking" : s === "working" ? "Working" : s === "failed" ? "Failed" : busy ? "Checking" : "Not checked"}</Mark>
                     </div>
-                    <div className="cReason muted">{failReason(r.result)}</div>
+                    <div className="cReason muted">{waitingAgain ? "" : failReason(r.result)}</div>
                   </td>
                   <td>
                     <div className="cDate">{expiryText(r.result)}</div>

@@ -1,12 +1,14 @@
 import type { BulkRowResult, CheckResult } from "@/lib/types";
-import { parseXtreamFromUrlLine } from "@/lib/validation";
+import { normalizeMac, parseXtreamFromUrlLine } from "@/lib/validation";
 
 export const PENDING = "Checking...";
 const DAY = 86_400_000;
 
 export type RowStatus = "working" | "failed" | "pending";
 export type StatusFilter = "all" | "working" | "failed";
-export type ExpiryFilter = "any" | "30" | "90" | "more";
+/** Days left, both ends included, as typed: an empty box means no limit. `undated` keeps logins with no expiry date. */
+export type ExpiryFilter = { from: string; to: string; undated: boolean };
+export const ANY_EXPIRY: ExpiryFilter = { from: "", to: "", undated: true };
 export type SortKey = "input" | "status" | "expiry" | "maxConnections" | "timezone" | "portal" | "portalIp" | "channels";
 export type SortState = { key: SortKey; dir: "asc" | "desc" } | null;
 
@@ -71,11 +73,27 @@ export function filterRows(rows: BulkRowResult[], status: StatusFilter, expiry: 
   return rows.filter(({ result }) => {
     const s = rowStatus(result);
     if (status !== "all" && s !== status) return false;
-    if (expiry === "any") return true;
+    const ranged = expiry.from !== "" || expiry.to !== "";
+    // Days left mean nothing for a login that does not work. A range leaves those out, unless they are what was asked for.
+    if (s !== "working") return status === "failed" || !ranged;
     const d = daysLeft(result);
-    if (s !== "working" || d === null) return false;
-    return expiry === "30" ? d <= 30 : expiry === "90" ? d <= 90 : d > 90;
+    if (d === null || !Number.isFinite(d)) return expiry.undated;
+    return (expiry.from === "" || d >= Number(expiry.from)) && (expiry.to === "" || d <= Number(expiry.to));
   });
+}
+
+/** Names a row by its login, so a tick stays with the login when the list is sorted, filtered or added to. */
+export function rowKey(row: BulkRowResult): string {
+  return `${row.portal ?? ""}|${row.input}`;
+}
+
+/** The login in a row, ready to check, or null for a line that never was one. `portalUrl` is for rows without their own portal. */
+export function rowLogin(row: BulkRowResult, portalUrl = ""): Record<string, string> | null {
+  try {
+    return isStalkerResult(row.result) ? { url: row.portal ?? portalUrl, mac: normalizeMac(row.input) } : { ...parseXtreamFromUrlLine(row.input) };
+  } catch {
+    return null;
+  }
 }
 
 export function num(v: unknown): number | null {

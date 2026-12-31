@@ -70,7 +70,8 @@ CediCheck is a professional-grade IPTV credential validation tool with advanced 
 - **Concurrency-limited runner** (prevents portal overload)
 - **Real-time progress tracking**
 - **Abort support** - stop anytime with AbortController
-- **Filter and sort** by status and expiry
+- **Filter and sort** by status and days left, and untick rows to leave out
+- **Retry failed** logins without checking the rest again
 - **Copy results** as a table for Excel or Google Sheets
 - **Save to Mac** sends the results to the CediCheck Mac app (shown on Macs only), with any channel groups you mark as tags
 
