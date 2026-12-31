@@ -13,6 +13,10 @@ import {
   filterRows,
   isStalkerResult,
   sortRows,
+  ANY_EXPIRY,
+  rowKey,
+  rowLogin,
+  rowStatus,
   type ExpiryFilter,
   type SortState,
   type StatusFilter,
@@ -50,6 +54,7 @@ const LS_PLAYLIST_PREFS = "iptv_checker_v2_playlist_prefs";
 const LS_IMPORT = "cedicheck_import_v1";
 // Marks an interrupted run as the Bulk import one. A bulk checker run is marked by what it was checking.
 const IMPORT_RUN = "import";
+const NO_KEYS: ReadonlySet<string> = new Set();
 const CONCURRENCY = 5;
 
 type ImportResults = Record<string, CheckResult>;
@@ -91,6 +96,11 @@ function readResult(o: Record<string, unknown>): CheckResult {
     portalIp: typeof o["portalIp"] === "string" ? o["portalIp"] : undefined,
     channels: typeof o["channels"] === "string" ? o["channels"] : undefined,
   };
+}
+
+/** Row names read back from the browser's storage. */
+function readKeys(v: unknown): ReadonlySet<string> {
+  return new Set(Array.isArray(v) ? v.filter((k) => typeof k === "string") : []);
 }
 
 function emptyResult(): CheckResult {
@@ -164,8 +174,9 @@ export default function HomePage() {
   const [importCheckedAt, setImportCheckedAt] = useState<number | null>(null);
   const [importView, setImportView] = useState<CheckType>("xtream");
   const [importStatus, setImportStatus] = useState<StatusFilter>("all");
-  const [importExpiry, setImportExpiry] = useState<ExpiryFilter>("any");
+  const [importExpiry, setImportExpiry] = useState<ExpiryFilter>(ANY_EXPIRY);
   const [importSort, setImportSort] = useState<SortState>(null);
+  const [importUnticked, setImportUnticked] = useState(NO_KEYS);
   const [importUnsaved, setImportUnsaved] = useState(false);
   const importLoadedRef = useRef(false);
 
@@ -173,8 +184,11 @@ export default function HomePage() {
   const [submitted, setSubmitted] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>("any");
+  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>(ANY_EXPIRY);
   const [bulkSort, setBulkSort] = useState<SortState>(null);
+  const [bulkUnticked, setBulkUnticked] = useState(NO_KEYS);
+  // Rows of either table being checked again that have no new answer yet. After the human check it says what is left.
+  const [rechecking, setRechecking] = useState(NO_KEYS);
 
   const [onMac, setOnMac] = useState(false);
   // The page last asked for by the address. A new object each time, so asking for the same page twice counts.
@@ -504,6 +518,7 @@ export default function HomePage() {
           });
         }
         setBulkResults(next);
+        setBulkUnticked(readKeys(p["bulkUnticked"]));
       }
 
       // Best-effort migration: if we loaded v1, immediately save into v2.
@@ -532,6 +547,7 @@ export default function HomePage() {
         if (typeof value === "object" && value !== null) results[key] = readResult(value as Record<string, unknown>);
       }
       setImportResults(results);
+      setImportUnticked(readKeys(p["unticked"]));
     } catch {
       // Ignore corrupt storage
     }
@@ -581,7 +597,7 @@ export default function HomePage() {
     const timer = window.setTimeout(() => {
       try {
         if (!importText && Object.keys(importResults).length === 0) localStorage.removeItem(LS_IMPORT);
-        else localStorage.setItem(LS_IMPORT, JSON.stringify({ text: importText, results: importResults, checkedAt: importCheckedAt, view: importView }));
+        else localStorage.setItem(LS_IMPORT, JSON.stringify({ text: importText, results: importResults, checkedAt: importCheckedAt, view: importView, unticked: [...importUnticked] }));
         setImportUnsaved(false);
       } catch {
         // Too big for the browser's storage, or storage is blocked. The list still works until the page is closed.
@@ -589,7 +605,7 @@ export default function HomePage() {
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [importText, importResults, importCheckedAt, importView]);
+  }, [importText, importResults, importCheckedAt, importView, importUnticked]);
 
   function stopBulk() {
     abortRef.current?.abort();
@@ -631,13 +647,14 @@ export default function HomePage() {
       checkedAt,
       checkedLogin,
       bulkRun,
+      bulkUnticked: [...bulkUnticked],
     };
     try {
       localStorage.setItem(LS_KEY_V2, JSON.stringify(payload));
     } catch {
       // storage may be blocked
     }
-  }, [mode, runMode, xtreamSingle, stalkerSingle, xtreamBulk, stalkerBulk, singleResult, bulkResults, checkedAt, checkedLogin, bulkRun]);
+  }, [mode, runMode, xtreamSingle, stalkerSingle, xtreamBulk, stalkerBulk, singleResult, bulkResults, checkedAt, checkedLogin, bulkRun, bulkUnticked]);
 
   // Base64 decode functions - intelligent extraction and decoding
   // paste.sh URLs always start with "aHR0cHM6Ly9wYXN0ZS5z" (https://paste.s)
@@ -1515,12 +1532,23 @@ export default function HomePage() {
     return mode === "xtream" ? `xtream\n${xtreamBulk.lines}` : `stalker\n${stalkerBulk.url}\n${stalkerBulk.macs}`;
   }
 
+  /** The same for a run that checks some rows again. Single has no such run, so leaving the table drops it. */
+  function recheckKey(): string {
+    return `again\n${mode}\n${mode === "import" ? "" : runMode}`;
+  }
+
   // Kept up to date after every render, so the human check can restart the run with the page as it is now.
   useEffect(() => {
     resumeBulkRef.current = () => {
       const interrupted = interruptedBulkRef.current;
       interruptedBulkRef.current = null;
       if (interrupted === null || runningRef.current) return false;
+      if (interrupted === recheckKey()) {
+        const left = (mode === "import" ? [...importRows.xtream, ...importRows.stalker] : bulkResults).filter((r) => rechecking.has(rowKey(r)));
+        if (left.length === 0) return false;
+        void recheck(left);
+        return true;
+      }
       if (mode === "import") {
         if (interrupted !== IMPORT_RUN) return false;
         void runImport(true);
@@ -1582,11 +1610,13 @@ export default function HomePage() {
     const type: CheckType = mode === "stalker" ? "stalker" : "xtream";
     const kept = resume ? bulkResults : null;
     interruptedBulkRef.current = null;
+    setRechecking(NO_KEYS);
     setError("");
     setFailure(null);
     if (!kept) {
       setStatusFilter("all");
-      setExpiryFilter("any");
+      setExpiryFilter(ANY_EXPIRY);
+      setBulkUnticked(NO_KEYS);
       setSingleResult(emptyResult());
       setBulkResults([]);
     }
@@ -1670,11 +1700,13 @@ export default function HomePage() {
     if (todo.length === 0) return;
 
     interruptedBulkRef.current = null;
+    setRechecking(NO_KEYS);
     setError("");
     setImportResults(again ? {} : kept);
     if (again || Object.keys(kept).length === 0) {
       setImportStatus("all");
-      setImportExpiry("any");
+      setImportExpiry(ANY_EXPIRY);
+      setImportUnticked(NO_KEYS);
     }
 
     abortRef.current?.abort();
@@ -1712,6 +1744,80 @@ export default function HomePage() {
     }
   }
 
+  /**
+   * Checks some rows of the table on screen again and leaves every other row alone. A row keeps its old answer until
+   * the new one arrives, so stopping half way loses nothing.
+   */
+  async function recheck(rows: BulkRowResult[]) {
+    const key = recheckKey();
+    // The same login pasted twice is checked once, and both rows get the answer.
+    const items = new Map<string, { type: CheckType; login: Record<string, string>; row: BulkRowResult }>();
+    for (const row of rows) {
+      const login = rowLogin(row, bulkRun.portalUrl);
+      if (login) items.set(rowKey(row), { type: isStalkerResult(row.result) ? "stalker" : "xtream", login, row });
+    }
+    if (items.size === 0) return;
+
+    interruptedBulkRef.current = null;
+    setError("");
+    setFailure(null);
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    const signal = abortRef.current.signal;
+
+    let fresh = new Map<string, CheckResult>();
+    let timer: number | null = null;
+    const show = () => {
+      timer = null;
+      const batch = fresh;
+      fresh = new Map();
+      if (batch.size === 0) return;
+      if (importing) {
+        const next: ImportResults = {};
+        for (const [k, result] of batch) {
+          const { type, row } = items.get(k)!;
+          next[type === "stalker" ? stalkerKey(row.portal ?? "", row.input) : xtreamKey(row.input)] = result;
+        }
+        setImportResults((prev) => ({ ...prev, ...next }));
+      } else {
+        setBulkResults((prev) => prev.map((row) => ({ ...row, result: batch.get(rowKey(row)) ?? row.result })));
+      }
+      setRechecking((prev) => new Set([...prev].filter((k) => !batch.has(k))));
+    };
+
+    let works = 0;
+    let fails = 0;
+    runningRef.current = true;
+    setRechecking(new Set(items.keys()));
+    setBusy(true);
+    try {
+      await runPool([...items], CONCURRENCY, async ([k, item]) => {
+        if (signal.aborted) return;
+        const out = await checkLogin(item.type, item.login, signal);
+        if (out.kind === "verify") interruptedBulkRef.current = key;
+        if (out.kind !== "result") return;
+        if (rowStatus(out.result) === "working") works++;
+        else fails++;
+        fresh.set(k, out.result);
+        timer ??= window.setTimeout(show, 200);
+      });
+    } finally {
+      runningRef.current = false;
+      if (timer !== null) window.clearTimeout(timer);
+      show();
+      if (interruptedBulkRef.current !== key) setRechecking(NO_KEYS);
+      // The time belongs to the whole list and goes to the Mac app with it, so a few newer answers do not change it.
+      const everyRow = importing ? [...importRows.xtream, ...importRows.stalker] : bulkResults;
+      if (!signal.aborted && everyRow.every((r) => items.has(rowKey(r)))) {
+        if (importing) setImportCheckedAt(Date.now());
+        else setBulkRun((prev) => ({ ...prev, checkedAt: Date.now() }));
+      }
+      if (!signal.aborted) showToast(`Checked again: ${works} working, ${fails} failed`, "info");
+      setWaiting(false);
+      setBusy(false);
+    }
+  }
+
   function clearImport() {
     if (interruptedBulkRef.current === IMPORT_RUN) interruptedBulkRef.current = null;
     setImportText("");
@@ -1719,7 +1825,8 @@ export default function HomePage() {
     setImportCheckedAt(null);
     setImportSort(null);
     setImportStatus("all");
-    setImportExpiry("any");
+    setImportExpiry(ANY_EXPIRY);
+      setImportUnticked(NO_KEYS);
   }
 
   /** Fills the single form with a login from the bulk table. The bulk results stay where they are. */
@@ -1776,7 +1883,8 @@ export default function HomePage() {
       setBulkRun({ checkedAt: null, portalUrl: "" });
       setSubmitted(false);
       setStatusFilter("all");
-      setExpiryFilter("any");
+      setExpiryFilter(ANY_EXPIRY);
+      setBulkUnticked(NO_KEYS);
       setBulkSort(null);
       setSingleResult(emptyResult());
       setBulkResults([]);
@@ -1805,6 +1913,7 @@ export default function HomePage() {
       setRunMode("bulk");
       setError("");
       setBulkResults([]);
+      setBulkUnticked(NO_KEYS);
       setSubmitted(false);
     });
     showToast(`Loaded ${lines.length} Xtream ${lines.length === 1 ? "login" : "logins"} into the checker`, "success");
@@ -1818,6 +1927,7 @@ export default function HomePage() {
       setRunMode("bulk");
       setError("");
       setBulkResults([]);
+      setBulkUnticked(NO_KEYS);
       setSubmitted(false);
     });
     showToast(`Loaded ${macs.length} ${macs.length === 1 ? "MAC" : "MACs"} into the checker`, "success");
@@ -1876,12 +1986,16 @@ export default function HomePage() {
   const importAll = importRows[importKind];
   const importShown = useMemo(() => sortRows(filterRows(importAll, importStatus, importExpiry), importSort), [importAll, importStatus, importExpiry, importSort]);
 
+  // What Copy results and Save to Mac take: the rows showing that are still ticked.
+  const bulkTicked = shownRows.filter((r) => !bulkUnticked.has(rowKey(r)));
+  const importTicked = importShown.filter((r) => !importUnticked.has(rowKey(r)));
+
   // The offer to download belongs to the results on screen when Save to Mac was pressed.
-  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, importShown, singleResult, tags]);
+  useEffect(() => setSentToMac(null), [mode, runMode, busy, shownRows, importShown, bulkUnticked, importUnticked, singleResult, tags]);
 
   function resultRows(): BulkRowResult[] {
-    if (importing) return importShown;
-    if (!single) return shownRows;
+    if (importing) return importTicked;
+    if (!single) return bulkTicked;
     const result = showSingle
       ? singleResult
       : { ...emptyResult(), error: failure?.reason, ...(stalker ? { portalIp: "" } : {}) };
@@ -1947,7 +2061,7 @@ export default function HomePage() {
     return `${login.url}/live/${parts.join("/")}.ts`;
   }
 
-  const canCopy = !busy && (importing ? importStarted && importShown.length > 0 : single ? showSingle || showFailure : showBulk && shownRows.length > 0);
+  const canCopy = !busy && (importing ? importStarted && importTicked.length > 0 : single ? showSingle || showFailure : showBulk && bulkTicked.length > 0);
 
   function fieldError(value: string, check: (v: string) => unknown): string {
     if (!submitted && !value.trim()) return "";
@@ -2403,6 +2517,11 @@ export default function HomePage() {
                   onStatus={setImportStatus}
                   onExpiry={setImportExpiry}
                   onSort={setImportSort}
+                  unticked={importUnticked}
+                  rechecking={rechecking}
+                  onUnticked={setImportUnticked}
+                  onRecheck={recheck}
+                  onStop={stopBulk}
                   onOpen={openInSingle}
                 />
               ) : importBatches.length === 0 ? (
@@ -2544,6 +2663,11 @@ export default function HomePage() {
               onStatus={setStatusFilter}
               onExpiry={setExpiryFilter}
               onSort={setBulkSort}
+              unticked={bulkUnticked}
+              rechecking={rechecking}
+              onUnticked={setBulkUnticked}
+              onRecheck={recheck}
+              onStop={stopBulk}
               onOpen={openInSingle}
             />
           ) : (

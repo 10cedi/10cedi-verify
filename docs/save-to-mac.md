@@ -1,6 +1,6 @@
 # Save to Mac
 
-On a Mac, **Save to Mac** hands the logins on screen, after filtering, to the CediCheck Mac app. The button is hidden on other devices.
+On a Mac, **Save to Mac** hands the logins on screen, after filtering and leaving out unticked rows, to the CediCheck Mac app. The button is hidden on other devices.
 
 ## How they arrive
 

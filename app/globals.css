@@ -782,6 +782,69 @@ textarea[data-state="valid"] {
   gap: 10px;
 }
 
+.daysFilter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.daysFilter:disabled {
+  opacity: 0.5;
+}
+
+/* Floated, or a legend refuses to sit on the same line as the boxes. */
+.daysFilter legend {
+  float: left;
+  padding: 0;
+  color: var(--muted);
+}
+
+.daysFilter input[type="number"] {
+  width: 76px;
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+.tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.tick input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--btn);
+  cursor: inherit;
+}
+
+.tickBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 20px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .chipRow {
   display: flex;
   gap: 6px;
@@ -843,24 +906,40 @@ textarea[data-state="valid"] {
   color: var(--ink);
 }
 
-.bulk th:nth-child(1) { width: 29%; }
-.bulk th:nth-child(2) { width: 26%; }
-.bulk th:nth-child(3) { width: 17%; }
-.bulk th:nth-child(4) { width: 8.5%; }
+.bulk th:nth-child(1),
+.bulk .stalker th:nth-child(1) { width: 44px; }
+.bulk th:nth-child(2) { width: 27%; }
+.bulk th:nth-child(3) { width: 25%; }
+.bulk th:nth-child(4) { width: 17%; }
+.bulk th:nth-child(5) { width: 8.5%; }
 
 /* Six columns: slightly smaller text keeps a MAC and an IP on one line. */
 .bulk .stalker td { font-size: 13px; }
-.bulk .stalker th:nth-child(1) { width: 23.5%; }
-.bulk .stalker th:nth-child(2) { width: 20%; }
-.bulk .stalker th:nth-child(3) { width: 16.5%; }
-.bulk .stalker th:nth-child(4) { width: 7.5%; }
-.bulk .stalker th:nth-child(5) { width: 20.5%; }
+.bulk .stalker th:nth-child(2) { width: 23%; }
+.bulk .stalker th:nth-child(3) { width: 17%; }
+.bulk .stalker th:nth-child(4) { width: 15.5%; }
+.bulk .stalker th:nth-child(5) { width: 7%; }
+.bulk .stalker th:nth-child(6) { width: 19%; }
 
 .bulk td {
   padding: 11px 6px 11px 10px;
   border-top: 1px solid var(--line);
   vertical-align: top;
   overflow-wrap: anywhere;
+}
+
+/* The whole corner of the row is the box's, so a finger does not open the row by mistake. */
+.bulk td.cTick {
+  padding: 0;
+}
+
+.cTick .tick {
+  justify-content: center;
+  width: 44px;
+}
+
+.bulk tr[data-ticked="false"] td:not(.cTick) {
+  opacity: 0.5;
 }
 
 .bulk .canOpen {
@@ -933,9 +1012,9 @@ textarea[data-state="valid"] {
 
   .bulk tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
     gap: 4px 12px;
-    padding: 14px 20px;
+    padding: 14px 20px 14px 14px;
     border-top: 1px solid var(--line);
   }
 
@@ -952,16 +1031,33 @@ textarea[data-state="valid"] {
     display: contents;
   }
 
-  .bulk td:nth-child(n + 4) {
+  .bulk td:nth-child(n + 5) {
     display: none;
   }
 
-  .cStatus { grid-area: 1 / 1; }
-  .cDays { grid-area: 1 / 2; text-align: right; }
-  .cMain { grid-area: 2 / 1 / auto / span 2; }
-  .cSub { grid-area: 3 / 1; }
-  .cDate { grid-area: 3 / 2; text-align: right; color: var(--muted); font-size: 14px; }
-  .cReason { grid-area: 4 / 1 / auto / span 2; }
+  /* "contents" boxes have no opacity of their own. */
+  .bulk tr[data-ticked="false"] td:not(.cTick) > * {
+    opacity: 0.5;
+  }
+
+  .bulk td.cTick {
+    display: block;
+    grid-area: 1 / 1 / span 2;
+    border: 0;
+  }
+
+  .cTick .tick {
+    align-items: flex-start;
+    width: 30px;
+    height: 100%;
+  }
+
+  .cStatus { grid-area: 1 / 2; }
+  .cDays { grid-area: 1 / 3; text-align: right; }
+  .cMain { grid-area: 2 / 2 / auto / span 2; }
+  .cSub { grid-area: 3 / 2; }
+  .cDate { grid-area: 3 / 3; text-align: right; color: var(--muted); font-size: 14px; }
+  .cReason { grid-area: 4 / 2 / auto / span 2; }
 
   .bulk td .muted {
     font-size: 14px;

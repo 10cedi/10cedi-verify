@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Retry failed**: On Bulk and Bulk import, one button checks only the failed logins again, and another only the ticked ones. The rest of the table stays as it is, and a row keeps its old answer until the new one arrives
+- **Tick boxes on results**: Every row starts ticked. Copy results and Save to Mac leave out the rows that are unticked
+- **Days left from and to**: Two boxes replace the fixed 30 and 90 day choices, with a switch for logins that have no expiry date
+- **Failed rows open in the single tester**, as working ones do
 - **The human check says why it failed**: When Cloudflare's box keeps failing, the page gives the reason in plain words with Cloudflare's own error codes and the number of tries, and says that the box is still trying. Before, it always said "Verification failed to load", whatever had happened
 - **Open the right page from the Mac app**: An address ending in `#xtream` or `#stalker` opens Single on that type, one ending in `#single` opens it on the type used last, and one ending in `#bulk` opens Bulk import, with the cursor in the box ready to paste. See `docs/open-from-the-app.md`
 - **Bulk import**: A new tab that takes a pasted list of already-decoded logins (Xtream links and Stalker portals/MACs, mixed) and splits them into ready-to-check batches of 50. It only parses and batches: it does not decode Base64, follow paste.sh links, or check anything. Xtream links are deduped (an account's `m3u` and `m3u_plus` lines collapse to one); Stalker MACs are grouped under each portal and deduped. Each batch has a Copy button and a "Load into checker" button that fills the bulk checker ready to run. Xtream and Stalker never share a batch. See `docs/bulk-import.md`
