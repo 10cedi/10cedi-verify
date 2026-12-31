@@ -1,5 +1,5 @@
-"""The Bulk import tab: reading a pasted list, checking all of it in one go, and keeping it.
-Groups: reading, checking, keeping. Uses mock-basic.js, which answers on ports 4001 and 4002 so a list can hold two portals.
+"""The Bulk import tab: reading a pasted list, checking all of it in one go, keeping it, and moving through it.
+Groups: reading, checking, keeping, moving. Uses mock-basic.js, which answers on ports 4001 and 4002 so a list can hold two portals.
 
 Run with tests/browser/run.sh, which builds the site and starts the servers these tests expect.
 """
@@ -205,4 +205,25 @@ with sync_playwright() as p:
                 pg=new(w=w,h=844); imp(pg,link('a')+'\n'+link('b','no')+f'\n{S}\n00:1A:79:00:00:01'); a=pg.evaluate('document.documentElement.scrollWidth')
                 pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('All 3 logins checked')).to_be_visible(); b=pg.evaluate('document.documentElement.scrollWidth'); pg.screenshot(path=f'import{w}.png',full_page=True); assert a<=w and b<=w,(a,b)
             check(f'Bulk import has no sideways scroll at {w}px',ph)
+
+    if only=='moving':
+        for w,h in ((1280,900),(1180,820),(820,1180),(390,844)):
+            def m1():
+                pg=new(w=w,h=h); bar=pg.locator('.jumpBar'); expect(bar).to_have_count(0); imp(pg,link('a')); until(lambda:len(batches(pg)),1); pg.wait_for_timeout(200); expect(bar).to_have_count(0)
+                pg.locator('#importBox').fill('\n'.join(link(f'u{i}') for i in range(118))+'\n'+link('bad','no')+f'\n{S}\n00:1A:79:00:00:01'); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('All 120 logins checked')).to_be_visible(timeout=60000)
+                y=lambda:pg.evaluate('Math.round(scrollY)'); end=lambda:pg.evaluate('document.documentElement.scrollHeight-innerHeight-Math.round(scrollY)'); top=lambda q,i=0:round(pg.locator(q).nth(i).bounding_box()['y'])
+                jump=bar.get_by_label('Jump to'); assert [o.strip() for o in jump.locator('option').all_inner_texts()]==['Jump to…','1–50 of 119','51–100 of 119','101–119 of 119','Xtream batch 1','Xtream batch 2','Xtream batch 3','Stalker batch 1'],jump.locator('option').all_inner_texts()
+                pg.screenshot(path=f'move{w}-top.png')
+                jump.select_option('r50'); head=pg.locator('.bulk thead').bounding_box(); head=round(head['height']) if head else 0; until(lambda:abs(top('.bulk tbody tr',50)-head)<=2,True); until(jump.input_value,'r50'); pg.screenshot(path=f'move{w}-row51.png')
+                if head: assert abs(top('.bulk thead'))<=1,top('.bulk thead')
+                pg.mouse.wheel(0,-600); until(jump.input_value,'r0')
+                jump.select_option('b0'); until(lambda:abs(top('.panel:has(.batchList)')-12)<=2,True); until(jump.input_value,'b0')
+                bar.get_by_role('button',name='Bottom').click(); until(lambda:end()<=1,True); until(jump.input_value,'b3'); pg.screenshot(path=f'move{w}-bottom.png')
+                last=pg.get_by_role('button',name='Load into checker').last.bounding_box(); assert last['y']+last['height']<=bar.bounding_box()['y'],(last,bar.bounding_box())
+                bar.get_by_role('button',name='Top').click(); until(y,0); until(jump.input_value,'')
+                # The rows follow the filter
+                pg.get_by_role('button',name=re.compile('^Failed')).click(); until(lambda:jump.locator('option').nth(1).inner_text().strip(),'1–1 of 1')
+                assert pg.evaluate('document.documentElement.scrollWidth')<=w
+                pg.get_by_role('button',name='Xtream',exact=True).click(); expect(bar).to_have_count(0); return pg.errs or ''
+            check(f'a long list has a bar for the top, the bottom, any 50 rows and any batch at {w}x{h}',m1)
     br.close()

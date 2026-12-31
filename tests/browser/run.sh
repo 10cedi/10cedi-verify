@@ -39,7 +39,7 @@ run() { # $1 = test file, then its groups, run side by side
   for g in "$@"; do cat "$T/.out.$g"; done
 }
 
-start mock-basic.js; run test_basics.py single bulk other human; run test_import.py reading checking keeping; stop
+start mock-basic.js; run test_basics.py single bulk other human; run test_import.py reading checking keeping moving; stop
 start mock-edge.js;  run test_edges.py forms security bots fixes; stop
 
 PASS=$(cat "$T"/.out.* | grep -c '^PASS'); FAIL=$(cat "$T"/.out.* | grep -c '^FAIL\|^Traceback')
