@@ -54,6 +54,11 @@ const CONCURRENCY = 5;
 
 type ImportResults = Record<string, CheckResult>;
 type CheckType = "xtream" | "stalker";
+
+/** The address endings that open a page: see docs/open-from-the-app.md. */
+const APP_PAGES = ["#xtream", "#stalker", "#single", "#bulk"] as const;
+type AppPage = (typeof APP_PAGES)[number];
+
 /** How one check ended: with an answer, with the human check asked for again, or stopped before an answer. */
 type Outcome = { kind: "result"; result: CheckResult } | { kind: "verify" } | { kind: "stopped" };
 
@@ -173,7 +178,7 @@ export default function HomePage() {
 
   const [onMac, setOnMac] = useState(false);
   // The page last asked for by the address. A new object each time, so asking for the same page twice counts.
-  const [opened, setOpened] = useState<{ page: "#single" | "#bulk" } | null>(null);
+  const [opened, setOpened] = useState<{ page: AppPage } | null>(null);
   // The logins last sent to the Mac app, kept so they can be downloaded if the app did not open.
   const [sentToMac, setSentToMac] = useState<string | null>(null);
 
@@ -532,12 +537,13 @@ export default function HomePage() {
     }
   }, []);
 
-  // The Mac app picks the page with the end of the address: #single or #bulk (docs/open-from-the-app.md). This comes after
-  // the saved page is read back, so the address wins. The ending is then removed, so the same one works again next time.
+  // The Mac app picks the page with the end of the address: #xtream, #stalker, #single or #bulk
+  // (docs/open-from-the-app.md). This comes after the saved page is read back, so the address wins. The ending is then
+  // removed, so the same one works again next time.
   useEffect(() => {
     const openPage = () => {
-      const page = window.location.hash;
-      if (page !== "#single" && page !== "#bulk") return;
+      const page = APP_PAGES.find((ending) => ending === window.location.hash);
+      if (!page) return;
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
       if (busy) {
         showToast("A check is still running. Stop it or let it finish first.", "info");
@@ -545,7 +551,9 @@ export default function HomePage() {
       }
       if (page === "#bulk") setMode("import");
       else {
-        setMode((now) => (now === "stalker" ? now : "xtream"));
+        // #single does not name a type, so it stays on the one used last. Older versions of the app send it.
+        if (page === "#single") setMode((now) => (now === "stalker" ? now : "xtream"));
+        else setMode(page === "#stalker" ? "stalker" : "xtream");
         setRunMode("single");
       }
       setOpened({ page });
@@ -558,7 +566,7 @@ export default function HomePage() {
   // Runs once the page picked above is drawn. An old bulk list is selected, so pasting a new one replaces it.
   useEffect(() => {
     if (!opened || !hasMouse()) return;
-    if (opened.page === "#single") formRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    if (opened.page !== "#bulk") formRef.current?.querySelector("input")?.focus({ preventScroll: true });
     else {
       const box = document.querySelector<HTMLTextAreaElement>("#importBox");
       box?.focus({ preventScroll: true });
