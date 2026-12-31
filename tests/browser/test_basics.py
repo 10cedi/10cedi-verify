@@ -79,7 +79,7 @@ with sync_playwright() as p:
         def b1():
             pg=new(); bulk(pg,[('a','pw'),('b','no'),('old','pw'),('forever','pw')]); expect(pg.get_by_text('4 of 4',exact=True)).to_be_visible(); expect(pg.locator('.bulk .giant')).to_have_text('2')
             pg.get_by_role('button',name=re.compile('^Failed')).click(); expect(pg.locator('tbody tr')).to_have_count(2); pg.get_by_role('button',name=re.compile('^All')).click()
-            pg.get_by_label('Days left, to').fill('90'); pg.get_by_label('No expiry date').uncheck(); expect(pg.locator('tbody tr')).to_have_count(1); pg.get_by_label('Days left, to').fill(''); pg.get_by_label('No expiry date').check(); pg.screenshot(path='bulk.png',full_page=True)
+            pg.get_by_label('Days left, to').fill('90'); pg.get_by_label('No expiry').select_option('hide'); expect(pg.locator('tbody tr')).to_have_count(1); pg.get_by_label('Days left, to').fill(''); pg.get_by_label('No expiry').select_option('show'); pg.screenshot(path='bulk.png',full_page=True)
             pg.get_by_role('button',name='Open localhost:4001, a in').click(); expect(pg.get_by_label('Username')).to_have_value('a')
         check('bulk check, filters, open in single',b1)
         def b2():

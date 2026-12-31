@@ -69,12 +69,12 @@ with sync_playwright() as p:
             box(pg,'forever').check(); pg.wait_for_timeout(300); pg.reload(); pg.wait_for_load_state('networkidle'); expect(pg.get_by_text('1 of 6 ticked')).to_be_visible(); assert copied(pg)==['forever']; press(pg,'Check all'); expect(pg.get_by_text('6 of 6 ticked')).to_be_visible(); return pg.errs or None
         check('rows start ticked, and Copy and Save to Mac leave out the unticked ones',t1)
         def t2():
-            pg=new(); bulk(pg,MIX); lo,hi,no=(pg.get_by_label(n) for n in ('Days left, from','Days left, to','No expiry date'))
+            pg=new(); bulk(pg,MIX); lo,hi,no=(pg.get_by_label(n) for n in ('Days left, from','Days left, to','No expiry'))
             def see(*want): until(lambda:users(pg),list(want))
-            lo.fill('20'); see('day20','day60','forever'); no.uncheck(); see('day20','day60'); hi.fill('20'); see('day20'); lo.fill(''); see('day5','day20'); hi.fill(''); see('day5','day20','day60','bad','old'); no.check(); see(*[n for n,_ in MIX])
-            lo.fill('90'); hi.fill('10'); no.uncheck(); expect(pg.get_by_text('No logins match these filters.')).to_be_visible(); expect(pg.get_by_label('Tick all rows showing')).to_be_disabled()
+            lo.fill('20'); see('day20','day60','forever'); no.select_option('hide'); see('day20','day60'); hi.fill('20'); see('day20'); lo.fill(''); see('day5','day20'); hi.fill(''); see('day5','day20','day60','bad','old'); no.select_option('only'); see('forever'); expect(lo).to_be_disabled(); no.select_option('show'); see(*[n for n,_ in MIX])
+            lo.fill('90'); hi.fill('10'); no.select_option('hide'); expect(pg.get_by_text('No logins match these filters.')).to_be_visible(); expect(pg.get_by_label('Tick all rows showing')).to_be_disabled()
             press(pg,'Failed'); see('bad','old'); expect(lo).to_be_disabled()
-        check('days left from and to, both ends included, with a switch for no expiry date',t2)
+        check('days left from and to, both ends included, and no expiry date shown, on its own or hidden',t2)
         def t3():
             pg=new(); bulk(pg,MIX); pg.get_by_role('button',name='Open localhost:4001, bad in').click(); expect(pg.get_by_label('Username')).to_have_value('bad'); expect(pg.get_by_label('Password')).to_have_value('no')
             pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_text('This login didn’t work')).to_be_visible(); pg.get_by_role('button',name='Bulk',exact=True).click(); expect(pg.locator('.bulk tbody tr')).to_have_count(6)
@@ -84,6 +84,16 @@ with sync_playwright() as p:
                 pg=new(w=w,h=h); bulk(pg,MIX); pg.screenshot(path=f'retry{w}.png',full_page=True); assert pg.evaluate('document.documentElement.scrollWidth')<=w,w
                 b=box(pg,'day5').locator('xpath=..').bounding_box(); assert b['height']>=40,b; box(pg,'day5').uncheck(); expect(pg.get_by_text('5 of 6 ticked')).to_be_visible(); assert pg.get_by_label('Username').count()==0
         check('tick boxes on iPad, Mac and phone sizes',t4)
+        def t6():
+            # Measured, because a crooked row passes every other test. The middle of everything on one line has to agree.
+            for w in (1920,1440,1180,820,390):
+                pg=new(w=w); bulk(pg,MIX); mid=lambda l:(lambda b:b['y']+b['height']/2)(l.bounding_box()); left=lambda l:l.bounding_box()['x']
+                f=pg.locator('.filters'); days=[mid(f.get_by_text('Days left',exact=True)),mid(pg.get_by_label('Days left, from')),mid(pg.get_by_label('Days left, to'))]
+                if w>390: days.append(mid(pg.get_by_label('No expiry'))); top=[mid(l) for l in f.locator('.chip').all()]+[mid(f.locator('.showing'))]; assert max(top)-min(top)<=1.5,(w,top)
+                assert max(days)-min(days)<=1.5,(w,days)
+                if w>390: zone=pg.locator('.bulk tbody tr').first.locator('td').last; assert zone.evaluate('e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length}')==1,(w,'the timezone is broken over two lines')
+                x=[left(f.locator('.chip').first),left(f.get_by_text('Days left',exact=True)),left(pg.get_by_label('Tick all rows showing')),left(box(pg,'day5'))]; assert max(x)-min(x)<=1,(w,x)
+        check('the filters, tick boxes and rows line up at every width',t6)
         def t5():
             for w,h in ((820,1180),(1180,820)):
                 pg=new(w=w,h=h); imp(pg,'\n'.join([S,'00:1A:79:AA:BB:01','00:00:00:00:00:00',S2,'00:1A:79:AA:BB:02'])); press(pg,'Check all'); expect(pg.get_by_text('All 3 logins checked')).to_be_visible(); pg.locator('.bulk tbody .tick input').nth(1).uncheck(); pg.screenshot(path=f'retry-stalker{w}.png',full_page=True)
