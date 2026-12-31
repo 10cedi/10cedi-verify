@@ -1041,18 +1041,34 @@ export default function HomePage() {
 
   // Smart paste handler - detects content type and auto-processes based on operation mode
   async function smartPasteAndDecode() {
+    let text: string;
     try {
-      const text = await navigator.clipboard.readText();
-      if (!text || !text.trim()) {
-        setBase64Error("Clipboard is empty.");
-        return;
-      }
-      
+      text = await navigator.clipboard.readText();
+    } catch {
+      // Browsers decide whether a page may read the clipboard, and Safari asks with a small Paste bubble each time.
+      // The keyboard paste needs no permission and does the same as this button, so the cursor is put in the box for it.
+      setBase64Error(`Your browser did not let the page read the clipboard. ${onMac ? "Press ⌘V to paste here instead." : "Paste into the box instead."}`);
+      showToast("Clipboard access denied", "error");
+      document.getElementById("base64-input")?.focus();
+      return;
+    }
+    if (!text || !text.trim()) {
+      setBase64Error("Clipboard is empty.");
+      return;
+    }
+    takePasted(text);
+  }
+
+  /** What the Paste button and a keyboard paste into the empty box both do: put the text in and decode or encode it. */
+  function takePasted(text: string) {
+    {
       // Mark user as having used Base64 feature
-      if (typeof window !== "undefined") {
+      try {
         localStorage.setItem("zone_checker_base64_used", "true");
-        setIsFirstTimeUser(false);
+      } catch {
+        // storage may be blocked
       }
+      setIsFirstTimeUser(false);
       
       // Smart detection: check if pasted content is a URL instead of Base64
       const trimmed = text.trim();
@@ -1129,9 +1145,6 @@ export default function HomePage() {
           showToast("Pasted from clipboard!", "info");
         }
       }
-    } catch {
-      setBase64Error("Could not access clipboard. Please paste manually.");
-      showToast("Clipboard access denied", "error");
     }
   }
 
@@ -2245,6 +2258,16 @@ export default function HomePage() {
                   onChange={(e) => {
                     setBase64Input(e.target.value);
                     setHasInput(!!e.target.value.trim());
+                  }}
+                  onPaste={(e) => {
+                    // A paste into the empty box, or over everything in it, is treated like the Paste button: it is
+                    // decoded or encoded straight away. A paste into the middle of what is there is an ordinary edit.
+                    const box = e.currentTarget;
+                    const text = e.clipboardData.getData("text");
+                    const replacesAll = box.selectionStart === 0 && box.selectionEnd === box.value.length;
+                    if (!text.trim() || !replacesAll) return;
+                    e.preventDefault();
+                    takePasted(text);
                   }}
                   onKeyDown={(e) => {
                     if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && base64Input.trim()) {

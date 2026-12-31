@@ -20,14 +20,14 @@ U1,U2,U3='https://one.test/aaa','https://two.test/bbb','https://three.test/ccc'
 with sync_playwright() as p:
     br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--no-proxy-server'])
     k=[0]
-    def context():
+    def context(may=('clipboard-read','clipboard-write')):
         k[0]+=1
-        c=br.new_context(viewport={'width':1280,'height':900},extra_http_headers={'x-forwarded-for':f'10.8.{ord(only[0])}.{k[0]}'},user_agent=MAC,permissions=['clipboard-read','clipboard-write'])
+        c=br.new_context(viewport={'width':1280,'height':900},extra_http_headers={'x-forwarded-for':f'10.8.{ord(only[0])}.{k[0]}'},user_agent=MAC,permissions=list(may))
         c.route('**/_vercel/**',lambda r:r.abort()); return c
 
     if only=='decoding':
-        def new():
-            c=context(); c.asked=[]
+        def new(**kw):
+            c=context(**kw); c.asked=[]
             # Every other website is made up, and what it is told about where the visitor came from is kept.
             c.route(re.compile(r'^https://'),lambda r:(c.asked.append((r.request.url,r.request.headers.get('referer'))),r.fulfill(content_type='text/html',body='<title>there</title>')))
             pg=c.new_page(); pg.errs=[]; pg.on('pageerror',lambda e:pg.errs.append('pageerror '+str(e)[:200]))
@@ -95,6 +95,23 @@ with sync_playwright() as p:
             pg=new(); dec(pg,b(U1)); expect(pg.locator('.output')).to_have_text(U1); assert rows(pg)==[U1] and head(pg)=='decoded' and pg.locator('.leftOut').count()==0
             pg.get_by_role('button',name='Clear').click(); pg.locator('#base64-input').fill('Sometext'+b(U2)); pg.wait_for_timeout(600); pg.locator('button.primary',has_text='Decode').click(); expect(pg.locator('.output')).to_contain_text(U2)
         check('a single code still decodes as before',c8)
+        def c9():
+            copy=lambda pg,t:pg.evaluate('t=>navigator.clipboard.writeText(t)',t)
+            pg=new(); copy(pg,b(U1)+'\n'+b(U2)); box(pg).click(); pg.keyboard.press('Control+V'); expect(pg.locator('.urlRow')).to_have_count(2); assert rows(pg)==[U1,U2] and box(pg).input_value()==b(U1)+'\n'+b(U2)
+            # Over everything in the box it replaces and decodes again. A single code does too.
+            copy(pg,b(U3)); box(pg).press('Control+A'); pg.keyboard.press('Control+V'); expect(pg.locator('.output')).to_have_text(U3); assert rows(pg)==[U3] and box(pg).input_value()==b(U3)
+            # Into the middle of what is there it is an ordinary edit, and nothing is decoded until Decode is pressed.
+            pg.get_by_role('button',name='Clear').click(); box(pg).fill('abc'); copy(pg,b(U1)); box(pg).press('End'); pg.keyboard.press('Control+V'); pg.wait_for_timeout(400); assert box(pg).input_value()=='abc'+b(U1) and pg.locator('.urlRow').count()==0,box(pg).input_value()
+            # Words that are not a code are pasted as they are, with no error.
+            pg.get_by_role('button',name='Clear').click(); copy(pg,'hello there'); box(pg).click(); pg.keyboard.press('Control+V'); pg.wait_for_timeout(400); assert box(pg).input_value()=='hello there' and pg.locator('.fieldError').count()==0 and pg.locator('.urlRow').count()==0
+            return pg.errs or ''
+        check('pasting into the box with the keyboard decodes straight away, like the Paste button',c9)
+        def c10():
+            # A browser that will not let the page read the clipboard: the button says what to do and puts the cursor in the box.
+            pg=new(may=('clipboard-write',)); pg.evaluate('t=>navigator.clipboard.writeText(t)',b(U1)+'\n'+b(U2)); pg.get_by_role('button',name='Paste').click()
+            expect(pg.locator('.fieldError')).to_contain_text('did not let the page read the clipboard'); expect(pg.locator('.fieldError')).to_contain_text('Press ⌘V to paste here instead.'); expect(box(pg)).to_be_focused()
+            pg.keyboard.press('Control+V'); expect(pg.locator('.urlRow')).to_have_count(2); assert pg.locator('.fieldError').count()==0
+        check('when the browser refuses the Paste button, it says to paste with the keyboard, and that works',c10)
 
     if only=='grabbing':
         # A made-up Reddit page. Its content policy is as strict as a big site's: no scripts or styles written into the page.
