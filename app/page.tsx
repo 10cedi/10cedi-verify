@@ -121,6 +121,8 @@ export default function HomePage() {
   const [base64Output, setBase64Output] = useState<string>("");
   const [base64Error, setBase64Error] = useState<string>("");
   const [base64Urls, setBase64Urls] = useState<string[]>([]);
+  // Results when several codes are decoded at once (one entry per pasted code).
+  const [base64Results, setBase64Results] = useState<{ code: string; decoded: string; urls: string[]; error: string }[]>([]);
   const [hasInput, setHasInput] = useState<boolean>(false);
   
   // Smart validation state
@@ -290,7 +292,15 @@ export default function HomePage() {
       setDetectedType("none");
       return;
     }
-    
+
+    // Several codes pasted (one per line): treat as a valid multi-decode.
+    const codeLines = base64Input.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (codeLines.length > 1) {
+      setDetectedType("base64");
+      setValidationStatus("valid");
+      return;
+    }
+
     // Auto-trim whitespace detection
     const hasWhitespace = /\s/.test(base64Input);
     if (hasWhitespace && trimmed !== base64Input) {
@@ -789,19 +799,31 @@ export default function HomePage() {
     return { decoded, urls, extractedBase64 };
   }
 
-  function handleBase64Decode() {
-    // Mark user as having used Base64 feature
-    if (typeof window !== "undefined") {
-      localStorage.setItem("zone_checker_base64_used", "true");
-      setIsFirstTimeUser(false);
-      setShowHint(false);
-    }
-    
+  // Decode one code, or several at once when the input has one code per line.
+  function runDecode(input: string) {
     setBase64Error("");
     setBase64Output("");
     setBase64Urls([]);
+    setBase64Results([]);
+
+    const codes = input.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (codes.length > 1) {
+      const results = codes.map((code) => {
+        try {
+          const r = decodeBase64(code);
+          return { code, decoded: r.decoded, urls: r.urls, error: "" };
+        } catch (e) {
+          return { code, decoded: "", urls: [], error: e instanceof Error ? e.message : "Decode failed" };
+        }
+      });
+      setBase64Results(results);
+      const ok = results.filter((r) => !r.error).length;
+      showToast(`Decoded ${ok} of ${results.length} codes`, ok ? "success" : "error");
+      return;
+    }
+
     try {
-      const result = decodeBase64(base64Input);
+      const result = decodeBase64(input);
       setBase64Output(result.decoded);
       setBase64Urls(result.urls);
       showToast("Decoded successfully!", "success");
@@ -809,6 +831,16 @@ export default function HomePage() {
       setBase64Error(e instanceof Error ? e.message : "Decode failed");
       showToast("Decode failed", "error");
     }
+  }
+
+  function handleBase64Decode() {
+    // Mark user as having used Base64 feature
+    if (typeof window !== "undefined") {
+      localStorage.setItem("zone_checker_base64_used", "true");
+      setIsFirstTimeUser(false);
+      setShowHint(false);
+    }
+    runDecode(base64Input);
   }
 
   // URL validation for encoding mode - only paste.sh URLs allowed
@@ -882,7 +914,8 @@ export default function HomePage() {
     setBase64Error("");
     setBase64Output("");
     setBase64Urls([]);
-    
+    setBase64Results([]);
+
     const trimmedInput = input.trim();
     
     if (!trimmedInput) {
@@ -1011,7 +1044,8 @@ export default function HomePage() {
       setBase64Error("");
       setBase64Output("");
       setBase64Urls([]);
-      
+      setBase64Results([]);
+
       // If in encode mode and content looks like paste.sh URL(s), offer to encode
       if (base64Operation === "encode") {
         const lines = text.split("\n").filter((line) => line.trim());
@@ -1046,15 +1080,20 @@ export default function HomePage() {
         return;
       }
       
-      // Decode mode: Auto-decode if valid Base64 detected
-      try {
-        const result = decodeBase64(text);
-        setBase64Output(result.decoded);
-        setBase64Urls(result.urls);
-        showToast("Pasted and decoded successfully!", "success");
-      } catch {
-        // Not valid Base64, just show pasted confirmation
-        showToast("Pasted from clipboard!", "info");
+      // Decode mode: auto-decode one or many codes.
+      const pastedCodes = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (pastedCodes.length > 1) {
+        runDecode(text);
+      } else {
+        try {
+          const result = decodeBase64(text);
+          setBase64Output(result.decoded);
+          setBase64Urls(result.urls);
+          showToast("Pasted and decoded successfully!", "success");
+        } catch {
+          // Not valid Base64, just show pasted confirmation
+          showToast("Pasted from clipboard!", "info");
+        }
       }
     } catch {
       setBase64Error("Could not access clipboard. Please paste manually.");
@@ -1909,6 +1948,7 @@ export default function HomePage() {
     setBase64Error("");
     setBase64Output("");
     setBase64Urls([]);
+    setBase64Results([]);
   }
 
   return (
@@ -2128,7 +2168,7 @@ export default function HomePage() {
               ) : null}
 
               <div className="field">
-                <label htmlFor="base64-input">{base64Operation === "decode" ? "Base64 to decode" : "paste.sh links, one per line"}</label>
+                <label htmlFor="base64-input">{base64Operation === "decode" ? "Base64 to decode (one per line for several)" : "paste.sh links, one per line"}</label>
                 <textarea
                   id="base64-input"
                   value={base64Input}
@@ -2187,9 +2227,10 @@ export default function HomePage() {
                     setBase64Output("");
                     setBase64Error("");
                     setBase64Urls([]);
+                    setBase64Results([]);
                     setHasInput(false);
                   }}
-                  disabled={!hasInput && !base64Output}
+                  disabled={!hasInput && !base64Output && base64Results.length === 0}
                 >
                   Clear
                 </button>
@@ -2218,6 +2259,11 @@ export default function HomePage() {
               {mode === "base64" ? "Everything here happens in your browser." : "Logins are saved only in your browser."}
             </span>
             <span className="links">
+              {mode === "base64" ? (
+                <a href="/reddit-bookmarklet.html" target="_blank" rel="noreferrer">
+                  Reddit bookmarklet
+                </a>
+              ) : null}
               <a href="https://github.com/iptv-org/awesome-iptv" target="_blank" rel="noreferrer">
                 Resources
               </a>
@@ -2270,7 +2316,45 @@ export default function HomePage() {
               />
             </>
           ) : mode === "base64" ? (
-            base64Output ? (
+            base64Results.length > 0 ? (
+              <section className="panel">
+                <div className="panelHead">
+                  <h2 className="eyebrow">Decoded {base64Results.length} codes</h2>
+                </div>
+                {base64Results.map((r, i) => (
+                  <div key={i} className="kv urlRow">
+                    <span>
+                      {r.error
+                        ? `#${i + 1}: ${r.error}`
+                        : r.urls.length
+                          ? r.urls[0]
+                          : r.decoded || "(nothing decoded)"}
+                    </span>
+                    {!r.error && r.urls.length ? (
+                      <span className="pairInline">
+                        <button type="button" className="btn" onClick={() => copyText(r.urls[0], "Link copied")}>
+                          Copy link
+                        </button>
+                        <button type="button" className="btn" onClick={() => openInPasteSh(r.urls[0])}>
+                          Open
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+                {base64Results.some((r) => r.urls.length) ? (
+                  <div className="kv">
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => copyText(base64Results.flatMap((r) => r.urls).join("\n"), "Links copied")}
+                    >
+                      Copy all links
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+            ) : base64Output ? (
               <section className="panel">
                 <div className="panelHead">
                   <h2 className="eyebrow">{base64Operation === "decode" ? "Decoded" : "Encoded"}</h2>
