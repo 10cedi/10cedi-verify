@@ -1,17 +1,12 @@
 const dev = process.env.NODE_ENV !== "production";
 
-// The part of the content policy that browsers enforce. None of it touches what a page may load, so it
-// cannot get in the way of Cloudflare's human check.
-const CONTENT_SECURITY_POLICY = ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join("; ");
-
-// What a page of this site should load and where it should send data. Report-only since 2026-12-31: the
-// human check became slow when this went live, so browsers only name what it would have blocked, in the
-// console, and block nothing. Once it is known what Cloudflare needs, it can be enforced again.
+// What a page of this site may load and where it may send data. If a script from somewhere else ever got
+// into a page, it could not be loaded, and the page could not send saved logins to another website.
 // - Scripts: this site and Cloudflare's human check. Inline scripts stay allowed, because Next.js writes
 //   its own start-up data that way; the lines below are what limits them.
 // - Connections and pictures: this site only. Channel logos come through /api/image, so they count as this site.
 // - Frames: only Cloudflare's human check may be shown in one, and no site may show this one.
-const LOADING_POLICY_REPORT_ONLY = [
+const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${dev ? " 'unsafe-eval' https://va.vercel-scripts.com" : ""}`,
   "style-src 'self' 'unsafe-inline'",
@@ -21,6 +16,10 @@ const LOADING_POLICY_REPORT_ONLY = [
   "frame-src https://challenges.cloudflare.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
 ].join("; ");
 
 /** @type {import('next').NextConfig} */
@@ -47,10 +46,7 @@ const nextConfig = {
       {
         // Pages only. The logo loader sends a stricter policy of its own with each picture.
         source: "/((?!api/).*)",
-        headers: [
-          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
-          { key: "Content-Security-Policy-Report-Only", value: LOADING_POLICY_REPORT_ONLY },
-        ],
+        headers: [{ key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY }],
       },
     ];
   },
