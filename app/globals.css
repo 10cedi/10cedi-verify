@@ -782,32 +782,38 @@ textarea[data-state="valid"] {
   gap: 10px;
 }
 
+/* Always a line of its own under the status buttons, so the row looks the same at every width. */
 .daysFilter {
   display: flex;
+  flex: 1 0 100%;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  gap: 8px 24px;
 }
 
-.daysFilter:disabled {
+.daysFilter[data-off="true"] {
   opacity: 0.5;
 }
 
-/* Floated, or a legend refuses to sit on the same line as the boxes. */
-.daysFilter legend {
-  float: left;
-  padding: 0;
-  color: var(--muted);
+.daysRange {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
 }
 
-.daysFilter input[type="number"] {
+.daysFilter input {
   width: 76px;
   min-height: 44px;
   padding: 0 8px;
+}
+
+.daysFilter input:disabled {
+  opacity: 0.5;
+}
+
+.showing {
+  margin-left: auto;
 }
 
 .tick {
@@ -835,7 +841,7 @@ textarea[data-state="valid"] {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 8px 20px 8px 14px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -907,7 +913,7 @@ textarea[data-state="valid"] {
 }
 
 .bulk th:nth-child(1),
-.bulk .stalker th:nth-child(1) { width: 44px; }
+.bulk .stalker th:nth-child(1) { width: 52px; }
 .bulk th:nth-child(2) { width: 27%; }
 .bulk th:nth-child(3) { width: 25%; }
 .bulk th:nth-child(4) { width: 17%; }
@@ -933,9 +939,10 @@ textarea[data-state="valid"] {
   padding: 0;
 }
 
+/* 20px in, in line with everything above the table. */
 .cTick .tick {
-  justify-content: center;
-  width: 44px;
+  width: 100%;
+  padding-left: 20px;
 }
 
 .bulk tr[data-ticked="false"] td:not(.cTick) {
@@ -997,6 +1004,23 @@ textarea[data-state="valid"] {
     display: block;
   }
 
+  .showing {
+    margin-left: 0;
+  }
+
+  .daysRange {
+    gap: 10px;
+  }
+
+  .daysFilter input {
+    width: 60px;
+  }
+
+  /* No room for the arrows beside "any". */
+  .daysFilter input::-webkit-inner-spin-button {
+    display: none;
+  }
+
   .phoneSort {
     display: inline-flex !important;
   }
@@ -1014,7 +1038,7 @@ textarea[data-state="valid"] {
     display: grid;
     grid-template-columns: 30px minmax(0, 1fr) auto;
     gap: 4px 12px;
-    padding: 14px 20px 14px 14px;
+    padding: 14px 20px;
     border-top: 1px solid var(--line);
   }
 
@@ -1048,8 +1072,8 @@ textarea[data-state="valid"] {
 
   .cTick .tick {
     align-items: flex-start;
-    width: 30px;
     height: 100%;
+    padding-left: 0;
   }
 
   .cStatus { grid-area: 1 / 2; }

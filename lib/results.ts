@@ -6,9 +6,10 @@ const DAY = 86_400_000;
 
 export type RowStatus = "working" | "failed" | "pending";
 export type StatusFilter = "all" | "working" | "failed";
-/** Days left, both ends included, as typed: an empty box means no limit. `undated` keeps logins with no expiry date. */
-export type ExpiryFilter = { from: string; to: string; undated: boolean };
-export const ANY_EXPIRY: ExpiryFilter = { from: "", to: "", undated: true };
+/** Days left, both ends included, as typed: an empty box means no limit. `undated` is for logins with no expiry date. */
+export type UndatedFilter = "show" | "only" | "hide";
+export type ExpiryFilter = { from: string; to: string; undated: UndatedFilter };
+export const ANY_EXPIRY: ExpiryFilter = { from: "", to: "", undated: "show" };
 export type SortKey = "input" | "status" | "expiry" | "maxConnections" | "timezone" | "portal" | "portalIp" | "channels";
 export type SortState = { key: SortKey; dir: "asc" | "desc" } | null;
 
@@ -73,11 +74,12 @@ export function filterRows(rows: BulkRowResult[], status: StatusFilter, expiry: 
   return rows.filter(({ result }) => {
     const s = rowStatus(result);
     if (status !== "all" && s !== status) return false;
-    const ranged = expiry.from !== "" || expiry.to !== "";
+    const ranged = expiry.undated === "only" || expiry.from !== "" || expiry.to !== "";
     // Days left mean nothing for a login that does not work. A range leaves those out, unless they are what was asked for.
     if (s !== "working") return status === "failed" || !ranged;
     const d = daysLeft(result);
-    if (d === null || !Number.isFinite(d)) return expiry.undated;
+    if (d === null || !Number.isFinite(d)) return expiry.undated !== "hide";
+    if (expiry.undated === "only") return false;
     return (expiry.from === "" || d >= Number(expiry.from)) && (expiry.to === "" || d <= Number(expiry.to));
   });
 }

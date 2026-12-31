@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Retry failed**: On Bulk and Bulk import, one button checks only the failed logins again, and another only the ticked ones. The rest of the table stays as it is, and a row keeps its old answer until the new one arrives
 - **Tick boxes on results**: Every row starts ticked. Copy results and Save to Mac leave out the rows that are unticked
-- **Days left from and to**: Two boxes replace the fixed 30 and 90 day choices, with a switch for logins that have no expiry date
+- **Days left from and to**: Two boxes replace the fixed 30 and 90 day choices, and a menu shows, hides or picks out logins that have no expiry date
 - **Failed rows open in the single tester**, as working ones do
 - **The human check says why it failed**: When Cloudflare's box keeps failing, the page gives the reason in plain words with Cloudflare's own error codes and the number of tries, and says that the box is still trying. Before, it always said "Verification failed to load", whatever had happened
 - **Open the right page from the Mac app**: An address ending in `#xtream` or `#stalker` opens Single on that type, one ending in `#single` opens it on the type used last, and one ending in `#bulk` opens Bulk import, with the cursor in the box ready to paste. See `docs/open-from-the-app.md`

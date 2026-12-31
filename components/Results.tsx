@@ -16,6 +16,7 @@ import {
   type SortKey,
   type SortState,
   type StatusFilter,
+  type UndatedFilter,
 } from "@/lib/results";
 
 function when(ts: number | null): string {
@@ -283,22 +284,38 @@ export function BulkResults({
             </button>
           ))}
         </div>
+        <span className="showing muted" role="status">
+          Showing {shown.length} of {all.length}
+        </span>
         {/* A failed login has no days left to filter on. */}
-        <fieldset className="daysFilter" disabled={status === "failed"}>
-          <legend>Days left</legend>
+        <div className="daysFilter" role="group" aria-label="Filter by days left" data-off={status === "failed"}>
+          <span className="daysRange">
+            <span className="muted">Days left</span>
+            {(["from", "to"] as const).map((end) => (
+              <label key={end}>
+                {end}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  placeholder={end === "from" ? "0" : "any"}
+                  aria-label={`Days left, ${end}`}
+                  value={expiry[end]}
+                  disabled={status === "failed" || expiry.undated === "only"}
+                  onChange={(e) => onExpiry({ ...expiry, [end]: e.target.value })}
+                />
+              </label>
+            ))}
+          </span>
           <label>
-            from
-            <input type="number" inputMode="numeric" min={0} placeholder="0" aria-label="Days left, from" value={expiry.from} onChange={(e) => onExpiry({ ...expiry, from: e.target.value })} />
+            No expiry
+            <select value={expiry.undated} disabled={status === "failed"} onChange={(e) => onExpiry({ ...expiry, undated: e.target.value as UndatedFilter })}>
+              <option value="show">Show</option>
+              <option value="only">Only</option>
+              <option value="hide">Hide</option>
+            </select>
           </label>
-          <label>
-            to
-            <input type="number" inputMode="numeric" min={0} placeholder="any" aria-label="Days left, to" value={expiry.to} onChange={(e) => onExpiry({ ...expiry, to: e.target.value })} />
-          </label>
-          <label className="tick">
-            <input type="checkbox" checked={expiry.undated} onChange={(e) => onExpiry({ ...expiry, undated: e.target.checked })} />
-            No expiry date
-          </label>
-        </fieldset>
+        </div>
         <label className="phoneSort">
           Sort
           <select value={phoneSort} onChange={(e) => onSort(PHONE_SORTS.find((s) => s.value === e.target.value)?.sort ?? null)}>
@@ -310,9 +327,6 @@ export function BulkResults({
             {PHONE_SORTS.some((s) => s.value === phoneSort) ? null : <option value={phoneSort}>By column</option>}
           </select>
         </label>
-        <span className="muted" role="status">
-          Showing {shown.length} of {all.length}
-        </span>
       </div>
 
       <div className="tickBar">

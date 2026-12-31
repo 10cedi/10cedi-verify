@@ -25,7 +25,7 @@ There is no limit on how much you paste. A very large paste (over 20,000 lines) 
 
 These work the same in the ordinary Bulk checker.
 
-- **Days left** takes a "from" and a "to", both included. Either can be left empty. **No expiry date** says whether logins with no date are shown. A range hides failed logins; with Failed selected the days filter is off.
+- **Days left** takes a "from" and a "to", both included. Either can be left empty. **No expiry** is for logins with no date: **Show** lists them with the rest, **Only** lists nothing else, **Hide** leaves them out. A range hides failed logins; with Failed selected the days filter is off.
 - Every row starts **ticked**. Copy results and Save to Mac take the rows that are showing and ticked, so untick the ones to leave out. The box above the table ticks or unticks every row showing. Rows hidden by a filter keep the tick they had, and ticks are kept after a reload. A new check of the whole list ticks everything again.
 - **Retry failed** checks every failed login in the table again, whatever the filters and ticks say. **Check ticked** does the same for the rows showing and ticked. Nothing else in the table changes, and a row keeps its old answer until the new one arrives, so **Stop** loses nothing.
 - **Check all** and **Check again** ignore the filters and ticks.
