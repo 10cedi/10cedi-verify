@@ -220,16 +220,17 @@ with sync_playwright() as p:
         check('a live site that has lost its secret refuses every check instead of letting everyone in',lost)
         def csp():
             for u in ('/','/verify'):
-                h=rq.get(A+u).headers; c=h.get('content-security-policy','')
-                for part in ("default-src 'self'","connect-src 'self' https://challenges.cloudflare.com","frame-src https://challenges.cloudflare.com","frame-ancestors 'none'","object-src 'none'","form-action 'self'"): assert part in c,(u,part,c)
+                h=rq.get(A+u).headers; c=h.get('content-security-policy',''); ro=h.get('content-security-policy-report-only','')
+                for part in ("frame-ancestors 'none'","object-src 'none'","base-uri 'self'","form-action 'self'"): assert part in c,(u,part,c)
+                # The loading rules slowed the real human check, so they only report for now (next.config.mjs).
+                assert not re.search(r'(default|script|connect|img|frame|worker|style|font)-src',c),c
+                for part in ("default-src 'self'","connect-src 'self' https://challenges.cloudflare.com","frame-src https://challenges.cloudflare.com"): assert part in ro,(u,part,ro)
             for u in ('/','/verify','/api/check-verification'): assert rq.get(A+u).headers.get('referrer-policy')=='strict-origin-when-cross-origin',u
             assert 'script-src' not in img(PUB+'/logo.png').headers['content-security-policy']
             pg=new(); login(pg); expect(pg.get_by_text('days left')).to_be_visible(); pg.get_by_role('button',name='Sport',exact=True).click(); expect(pg.get_by_text('BBC One')).to_be_visible(); pg.wait_for_timeout(500); assert not pg.errs,pg.errs
-            sent=pg.evaluate("u=>fetch(u,{mode:'no-cors'}).then(()=>'sent',()=>'blocked')",S+'/secret'); assert sent=='blocked',sent
-            pic=pg.evaluate("u=>new Promise(d=>{const i=new Image();i.onload=()=>d('loaded');i.onerror=()=>d('blocked');i.src=u})",S+'/logo.png'); assert pic=='blocked',pic
-            scr=pg.evaluate("u=>new Promise(d=>{const s=document.createElement('script');s.onload=()=>d('ran');s.onerror=()=>d('blocked');s.src=u;document.head.append(s)})",S+'/logo.png'); assert scr=='blocked',scr
-            return 'a page cannot send data to, or load pictures or scripts from, another website'
-        check('pages carry a content policy that keeps data on this site, and the site still works under it',csp)
+            said=[]; pg.on('console',lambda m:said.append(m.text)); sent=pg.evaluate("u=>fetch(u,{mode:'no-cors'}).then(()=>'sent',()=>'blocked')",S+'/secret'); pg.wait_for_timeout(200); assert sent=='sent',sent
+            assert any('Content Security Policy' in t and 'connect-src' in t for t in said),said; return 'ordinary use reports nothing; a connection to another website is reported, not blocked'
+        check('pages carry a content policy whose loading rules report and do not block',csp)
         def formula():
             pg=new(); bulk(pg,[('formula','pw'),('bob','pw')]); expect(pg.get_by_text('2 of 2',exact=True)).to_be_visible(); pg.get_by_role('button',name='Copy results').click(); pg.wait_for_timeout(400)
             rows=pg.evaluate('navigator.clipboard.readText()').split('\n'); cell=[c for c in rows[1].split('\t') if 'HYPERLINK' in c]; assert len(cell)==1 and cell[0].startswith("'\""),rows[1]; return cell[0][:24]
