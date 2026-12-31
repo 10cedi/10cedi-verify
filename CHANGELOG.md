@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Lines not used**: Bulk import lists the lines that look like logins but could not be used, with the reason for each
 - **Moving through a long Bulk import list**: A small bar in the corner goes to the top, to the bottom, to any 50 rows of the results or to any batch, and shows where you are. The column names of a results table stay on screen while it scrolls
 - **Tests for Bulk import**: 24 browser tests cover reading a list, checking it in one go and keeping it
+- **Reddit Base64 bookmarklet**: A bookmark that collects the Base64 codes for links on a Reddit post or subreddit page and copies them, one per line, ready to paste into the Base64 tab. Past 25 codes a small box on the page asks whether to copy the first 25, all of them, or none. The install page is `/reddit-bookmarklet.html`, linked from the Base64 tab. See `docs/reddit-bookmarklet.md`
+- **Several codes at once on the Base64 tab**: A paste of several codes gives a row for each link, each with its own Copy link and Open. Lines of ordinary words are left out and counted, a repeated code is shown once, several codes on one line are all read, a code broken over two lines is put back together, and a code that holds two links gets a row for each
+- **Opened links are marked**: A decoded link that has been opened says "Opened" until the page is reloaded, so a long list shows which are done
+- **Top and Bottom on the Bulk checker**: The ordinary Bulk checker gets the corner bar when its results run past two screens
+- **Back where you were on Bulk import**: Leaving the Bulk import tab, for instance by opening a row in the single tester, and coming back lands where the list was left
+- **Tests for the Base64 codes**: 14 browser tests in `tests/browser/test_codes.py` cover decoding several codes and the bookmarklet, and two more cover the bar on the Bulk checker
 
 ### Security
 
@@ -33,6 +39,12 @@ From the security check of 2026-12-30. Each item has a test in `tests/browser/te
 - **Plainer errors from the human check**: `/api/verify-human` no longer names a missing setting in its answer
 
 ### Fixed
+
+- **An opened link is no longer told where the visitor came from**: Since Open stopped using "noreferrer" to stay inside the Safari web app, every opened website was sent CediCheck's address. Open now tells it nothing again, and still opens with a plain `window.open`
+- **The bookmarklet no longer says "Copied" when nothing was copied**: It checks that the codes reached the clipboard. If the browser refuses, a box on the page offers a Copy button, and pressing it is a click the browser accepts
+- **The bookmarklet and its install button cannot drift apart**: The install page now makes its button from `public/reddit-bookmarklet.js` instead of holding a second, shortened copy
+- **A word stuck to the end of a code is no longer taken with it** by the bookmarklet
+- **The jump menu names the batch that was chosen** when it is too near the end of the page to reach the top of the screen, and choosing the place already on screen goes back to its start
 
 - **Open on the Base64 page is meant to stay in the Safari web app**: A decoded link should open in a second CediCheck window on the Mac instead of the default browser. The opened page still cannot reach back into CediCheck
 - **Interrupted runs no longer fail good logins**: When a bulk run was stopped, or the human check ran out, a login whose answer was still arriving could be marked "Failed, Check failed." and was never checked again. It now stays "Not checked" and is checked when the run carries on

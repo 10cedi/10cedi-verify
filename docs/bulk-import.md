@@ -25,6 +25,8 @@ There is no limit on how much you paste. A very large paste (over 20,000 lines) 
 
 When the page is more than two screens long, a small bar stays in the bottom corner. **Top** and **Bottom** go straight to either end. The menu between them jumps to any 50 rows of the results or to any batch, and shows where you are as you scroll. The rows follow the current filter and sorting. The table's column names stay on screen too.
 
+Choosing the place you are already in goes back to its start. Leaving the tab, for instance by opening a row in the single tester, and coming back lands where the list was left. The ordinary Bulk checker gets the same bar with **Top** and **Bottom** when its results run past two screens.
+
 ## What is kept
 
 The pasted list and its results stay in your browser when you switch tabs and after a reload. **Clear** empties the Bulk import tab; **Reset** on the other tabs empties everything. A list too large for the browser's storage still works, and the page says it will not survive a reload.
