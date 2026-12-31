@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CediCheck — Reddit Base64 bookmarklet</title>
+    <meta name="robots" content="noindex" />
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        max-width: 42rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 4rem;
+      }
+      h1 { font-size: 1.5rem; }
+      h2 { font-size: 1.1rem; margin-top: 2rem; }
+      .grab {
+        display: inline-block;
+        margin: 0.5rem 0 1rem;
+        padding: 0.6rem 1rem;
+        border: 2px solid currentColor;
+        border-radius: 0.6rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: grab;
+      }
+      ol { padding-left: 1.2rem; }
+      li { margin: 0.35rem 0; }
+      code, pre {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.85em;
+      }
+      pre {
+        background: rgba(128, 128, 128, 0.12);
+        padding: 1rem;
+        border-radius: 0.6rem;
+        overflow-x: auto;
+      }
+      .muted { opacity: 0.7; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Reddit Base64 bookmarklet</h1>
+    <p>
+      Grabs every Base64 code on a Reddit post or subreddit page and copies them
+      to your clipboard, one per line. Then switch to the
+      <strong>CediCheck Base64 decoder</strong> and paste — it lists each code
+      with its own <strong>Open</strong> button.
+    </p>
+
+    <h2>Install (any browser)</h2>
+    <ol>
+      <li>Show your bookmarks bar (Firefox/Brave/Chrome: <code>⇧⌘B</code>).</li>
+      <li>Drag this button onto the bookmarks bar:</li>
+    </ol>
+    <p>
+      <!-- The href is the minified bookmarklet; single-quoted so its double quotes survive. -->
+      <a
+        class="grab"
+        href='javascript:(function(){try{var t=document.body.innerText||"";var re=/aHR0[A-Za-z0-9+/\-_=]{12,}/g;var s={},o=[],m;while(m=re.exec(t)){var c=m[0].replace(/=+$/,"");if(!s[c]){s[c]=1;o.push(m[0]);}}if(!o.length){alert("No Base64 codes found on this page.");return;}var C=25;if(o.length>C){if(confirm("Found "+o.length+" codes on this page.\n\nOK = copy the first "+C+"\nCancel = copy all "+o.length)){o=o.slice(0,C);}}var p=o.join("\n");function d(){alert("Copied "+o.length+" code"+(o.length>1?"s":"")+" to the clipboard.\nSwitch to CediCheck and paste into the Base64 decoder.");}function f(){var a=document.createElement("textarea");a.value=p;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.focus();a.select();try{document.execCommand("copy");d();}catch(e){prompt("Copy these codes:",p);}document.body.removeChild(a);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(p).then(d,f);}else{f();}}catch(e){alert("Bookmarklet error: "+(e&&e.message?e.message:e));}})();'
+        >Grab Reddit codes</a
+      >
+    </p>
+    <p class="muted">
+      Can't drag it? Create a new bookmark by hand and paste the code from
+      <a href="/reddit-bookmarklet.js">reddit-bookmarklet.js</a> (prefix it with
+      <code>javascript:</code>) into the address/URL field.
+    </p>
+
+    <h2>Use it</h2>
+    <ol>
+      <li>Open a Reddit post, or a subreddit list, in any browser.</li>
+      <li>Click the <strong>Grab Reddit codes</strong> bookmark.</li>
+      <li>It tells you how many codes it copied.</li>
+      <li>Open the CediCheck Base64 decoder and paste. Each code gets a row with an Open button.</li>
+    </ol>
+    <p class="muted">
+      On a busy subreddit page with more than 25 codes, it asks first: OK copies
+      the first 25, Cancel copies all of them — so it never dumps hundreds on you
+      by surprise.
+    </p>
+
+    <p class="muted">
+      Everything runs in your browser. Nothing is sent anywhere, and the
+      bookmarklet only reads the text already on the page.
+    </p>
+  </body>
+</html>
