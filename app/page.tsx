@@ -5,6 +5,7 @@ import { EmptyState, Logo, ThemeButton } from "@/components/Brand";
 import ChannelBrowser, { type Channel, type Group } from "@/components/ChannelBrowser";
 import { BulkResults, FailedResult, SingleResult } from "@/components/Results";
 import { ImportBatches, ImportForm, type ImportProgress } from "@/components/BulkImport";
+import JumpBar from "@/components/JumpBar";
 import Turnstile from "@/components/Turnstile";
 import {
   PENDING,
@@ -2388,6 +2389,13 @@ export default function HomePage() {
           )}
         </div>
       </main>
+
+      {importing ? (
+        <JumpBar
+          rows={importStarted ? importShown.length : 0}
+          batches={importBatches.map((b) => `${b.type === "xtream" ? "Xtream" : "Stalker"} batch ${b.index}`)}
+        />
+      ) : null}
 
       {toast ? (
         <div className="toast" data-type={toast.type} role="status">

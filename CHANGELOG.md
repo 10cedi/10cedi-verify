@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Check all on Bulk import**: One button checks every batch in turn, five logins at a time, into one results table for the whole list, with the same filters, sorting, Copy results and Save to Mac as the Bulk checker. Xtream and Stalker get a table each. Stop pauses, Carry on checks only what is left
 - **Several portals in one Stalker run**: The Bulk import run covers every portal in the list, and the Stalker table gains a Portal column. Copy results, Save to Mac and opening a row use that row's own portal
 - **Lines not used**: Bulk import lists the lines that look like logins but could not be used, with the reason for each
+- **Moving through a long Bulk import list**: A small bar in the corner goes to the top, to the bottom, to any 50 rows of the results or to any batch, and shows where you are. The column names of a results table stay on screen while it scrolls
 - **Tests for Bulk import**: 24 browser tests cover reading a list, checking it in one go and keeping it
 
 ### Security
