@@ -91,6 +91,7 @@ with sync_playwright() as p:
                 f=pg.locator('.filters'); days=[mid(f.get_by_text('Days left',exact=True)),mid(pg.get_by_label('Days left, from')),mid(pg.get_by_label('Days left, to'))]
                 if w>390: days.append(mid(pg.get_by_label('No expiry'))); top=[mid(l) for l in f.locator('.chip').all()]+[mid(f.locator('.showing'))]; assert max(top)-min(top)<=1.5,(w,top)
                 assert max(days)-min(days)<=1.5,(w,days)
+                if w>390: zone=pg.locator('.bulk tbody tr').first.locator('td').last; assert zone.evaluate('e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length}')==1,(w,'the timezone is broken over two lines')
                 x=[left(f.locator('.chip').first),left(f.get_by_text('Days left',exact=True)),left(pg.get_by_label('Tick all rows showing')),left(box(pg,'day5'))]; assert max(x)-min(x)<=1,(w,x)
         check('the filters, tick boxes and rows line up at every width',t6)
         def t5():

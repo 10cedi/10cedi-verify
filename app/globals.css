@@ -914,10 +914,10 @@ textarea[data-state="valid"] {
 
 .bulk th:nth-child(1),
 .bulk .stalker th:nth-child(1) { width: 52px; }
-.bulk th:nth-child(2) { width: 27%; }
-.bulk th:nth-child(3) { width: 25%; }
+.bulk th:nth-child(2) { width: 26%; }
+.bulk th:nth-child(3) { width: 24%; }
 .bulk th:nth-child(4) { width: 17%; }
-.bulk th:nth-child(5) { width: 8.5%; }
+.bulk th:nth-child(5) { width: 7.5%; }
 
 /* Six columns: slightly smaller text keeps a MAC and an IP on one line. */
 .bulk .stalker td { font-size: 13px; }
