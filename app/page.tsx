@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, Logo, ThemeButton } from "@/components/Brand";
 import ChannelBrowser, { type Channel, type Group } from "@/components/ChannelBrowser";
 import { BulkResults, FailedResult, SingleResult } from "@/components/Results";
@@ -17,6 +17,7 @@ import {
   type SortState,
   type StatusFilter,
 } from "@/lib/results";
+import { extractUrls, readCodes, type ReadCode } from "@/lib/base64Codes";
 import { makeBatches, parseBulk, stalkerKey, xtreamKey } from "@/lib/bulkImport";
 import { appFile, appLink, LINK_MAX_LOGINS, savedLogins } from "@/lib/macApp";
 import { isMac } from "@/lib/player";
@@ -122,7 +123,11 @@ export default function HomePage() {
   const [base64Error, setBase64Error] = useState<string>("");
   const [base64Urls, setBase64Urls] = useState<string[]>([]);
   // Results when several codes are decoded at once (one entry per pasted code).
-  const [base64Results, setBase64Results] = useState<{ code: string; decoded: string; urls: string[]; error: string }[]>([]);
+  const [base64Results, setBase64Results] = useState<ReadCode[]>([]);
+  // What a paste of several codes held besides the codes that are shown: lines with no code, and repeated codes.
+  const [base64Left, setBase64Left] = useState<{ skipped: number; repeats: number } | null>(null);
+  // Links opened since the page loaded, so a long list shows which ones are done.
+  const [openedLinks, setOpenedLinks] = useState<ReadonlySet<string>>(() => new Set());
   const [hasInput, setHasInput] = useState<boolean>(false);
   
   // Smart validation state
@@ -270,6 +275,19 @@ export default function HomePage() {
     checkVerification();
   }, [siteKey]);
 
+  // Coming back to Bulk import lands where the list was left, for instance after opening a row in the single tester.
+  // The place is noted as the list scrolls. Leaving the tab stops the noting before the shorter page can move it.
+  const importScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (mode !== "import") return;
+    if (importScroll.current > 0) window.scrollTo(0, importScroll.current);
+    const note = () => {
+      importScroll.current = window.scrollY;
+    };
+    window.addEventListener("scroll", note, { passive: true });
+    return () => window.removeEventListener("scroll", note);
+  }, [mode]);
+
   // First-time user detection
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -293,9 +311,8 @@ export default function HomePage() {
       return;
     }
 
-    // Several codes pasted (one per line): treat as a valid multi-decode.
-    const codeLines = base64Input.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    if (codeLines.length > 1) {
+    // Several words pasted: valid when at least one of them is a code. Lines that are not codes are left out on decoding.
+    if (/\s/.test(trimmed) && readCodes(trimmed).codes.length > 0) {
       setDetectedType("base64");
       setValidationStatus("valid");
       return;
@@ -764,12 +781,6 @@ export default function HomePage() {
     return normalized;
   }
 
-  function extractUrls(text: string): string[] {
-    // Extract URLs from text (http/https)
-    const urlPattern = /https?:\/\/[^\s<>"{}|\\^`\[\]]+/gi;
-    return text.match(urlPattern) || [];
-  }
-
   function decodeBase64(input: string): { decoded: string; urls: string[]; extractedBase64: string } {
     // Step 1: Extract Base64 from messy input
     const extractedBase64 = extractBase64FromMessyInput(input);
@@ -799,28 +810,35 @@ export default function HomePage() {
     return { decoded, urls, extractedBase64 };
   }
 
-  // Decode one code, or several at once when the input has one code per line.
+  /**
+   * Decodes a paste of more than one word: several codes, or a code with other words around it.
+   * Only what reads as a code is shown. Says false when it found none, so the caller can try the paste as one code.
+   */
+  function decodeSeveral(input: string): boolean {
+    if (!/\s/.test(input.trim())) return false;
+    const read = readCodes(input);
+    if (read.codes.length === 0) return false;
+    setBase64Left(read.skipped || read.repeats ? { skipped: read.skipped, repeats: read.repeats } : null);
+    if (read.codes.length === 1) {
+      setBase64Output(read.codes[0].decoded);
+      setBase64Urls(read.codes[0].urls);
+      showToast("Decoded successfully!", "success");
+    } else {
+      setBase64Results(read.codes);
+      showToast(`Decoded ${read.codes.length} codes`, "success");
+    }
+    return true;
+  }
+
+  // Decode one code, or several at once.
   function runDecode(input: string) {
     setBase64Error("");
     setBase64Output("");
     setBase64Urls([]);
     setBase64Results([]);
+    setBase64Left(null);
 
-    const codes = input.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    if (codes.length > 1) {
-      const results = codes.map((code) => {
-        try {
-          const r = decodeBase64(code);
-          return { code, decoded: r.decoded, urls: r.urls, error: "" };
-        } catch (e) {
-          return { code, decoded: "", urls: [], error: e instanceof Error ? e.message : "Decode failed" };
-        }
-      });
-      setBase64Results(results);
-      const ok = results.filter((r) => !r.error).length;
-      showToast(`Decoded ${ok} of ${results.length} codes`, ok ? "success" : "error");
-      return;
-    }
+    if (decodeSeveral(input)) return;
 
     try {
       const result = decodeBase64(input);
@@ -915,6 +933,7 @@ export default function HomePage() {
     setBase64Output("");
     setBase64Urls([]);
     setBase64Results([]);
+    setBase64Left(null);
 
     const trimmedInput = input.trim();
     
@@ -995,12 +1014,29 @@ export default function HomePage() {
     }
   }
 
-  function openInPasteSh(urlToOpen?: string) {
-    const targetUrl = urlToOpen || "https://paste.sh";
-    // Apple keeps window.open links inside a Safari web app. "noopener" is left out because it may send them to the
-    // default browser instead, so the new window's way back to this page is cut by hand.
-    const opened = window.open(targetUrl, "_blank");
+  function openLink(url: string) {
+    // Apple keeps window.open links inside a Safari web app. "noopener" and "noreferrer" are left out because they may
+    // send them to the default browser instead. What they did is done by hand: the new window's way back to this page
+    // is cut, and for the moment of opening the page is set to tell other websites nothing about where a visitor
+    // came from. The second tag puts the usual rule back, since taking a tag away does not.
+    const rule = (content: string) => {
+      const tag = document.createElement("meta");
+      tag.name = "referrer";
+      tag.content = content;
+      document.head.appendChild(tag);
+      return tag;
+    };
+    const quiet = rule("no-referrer");
+    let opened: Window | null = null;
+    try {
+      opened = window.open(url, "_blank");
+    } finally {
+      const usual = rule("strict-origin-when-cross-origin");
+      quiet.remove();
+      usual.remove();
+    }
     if (opened) opened.opener = null;
+    setOpenedLinks((was) => new Set(was).add(url));
   }
 
   // Smart paste handler - detects content type and auto-processes based on operation mode
@@ -1045,6 +1081,7 @@ export default function HomePage() {
       setBase64Output("");
       setBase64Urls([]);
       setBase64Results([]);
+      setBase64Left(null);
 
       // If in encode mode and content looks like paste.sh URL(s), offer to encode
       if (base64Operation === "encode") {
@@ -1081,10 +1118,7 @@ export default function HomePage() {
       }
       
       // Decode mode: auto-decode one or many codes.
-      const pastedCodes = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-      if (pastedCodes.length > 1) {
-        runDecode(text);
-      } else {
+      if (!decodeSeveral(text)) {
         try {
           const result = decodeBase64(text);
           setBase64Output(result.decoded);
@@ -1943,12 +1977,47 @@ export default function HomePage() {
     </>
   );
 
+  // How many codes the box holds when it holds more than one word. Shown under the box before decoding.
+  const codesInBox = useMemo(() => (/\S\s+\S/.test(base64Input) ? readCodes(base64Input).codes.length : 0), [base64Input]);
+
+  /** One decoded link, with its own Copy and Open. A link that was opened says so, which helps in a long list. */
+  const linkRow = (url: string, key: string | number) => {
+    const done = openedLinks.has(url);
+    return (
+      <div key={key} className="kv urlRow" data-opened={done || undefined}>
+        <span>{url}</span>
+        <span className="pairInline">
+          {done ? <span className="openedMark">Opened</span> : null}
+          <button type="button" className="btn" onClick={() => copyText(url, "Link copied")}>
+            Copy link
+          </button>
+          <button type="button" className="btn" onClick={() => openLink(url)}>
+            Open
+          </button>
+        </span>
+      </div>
+    );
+  };
+
+  /** What a paste held besides the codes shown above it. */
+  const leftOut = base64Left ? (
+    <p className="kv muted leftOut">
+      {[
+        base64Left.skipped ? `${base64Left.skipped} ${base64Left.skipped === 1 ? "line was not a code and was" : "lines were not codes and were"} left out.` : "",
+        base64Left.repeats ? `${base64Left.repeats} repeated ${base64Left.repeats === 1 ? "code was" : "codes were"} left out.` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    </p>
+  ) : null;
+
   function switchBase64(op: Base64Operation) {
     setBase64Operation(op);
     setBase64Error("");
     setBase64Output("");
     setBase64Urls([]);
     setBase64Results([]);
+    setBase64Left(null);
   }
 
   return (
@@ -2168,7 +2237,7 @@ export default function HomePage() {
               ) : null}
 
               <div className="field">
-                <label htmlFor="base64-input">{base64Operation === "decode" ? "Base64 to decode (one per line for several)" : "paste.sh links, one per line"}</label>
+                <label htmlFor="base64-input">{base64Operation === "decode" ? "Base64 to decode (several at once is fine)" : "paste.sh links, one per line"}</label>
                 <textarea
                   id="base64-input"
                   value={base64Input}
@@ -2183,7 +2252,7 @@ export default function HomePage() {
                       handleBase64Process();
                     }
                   }}
-                  placeholder={base64Operation === "decode" ? "aHR0cHM6Ly9wYXN0ZS5zaC8…" : "https://paste.sh/…"}
+                  placeholder={base64Operation === "decode" ? "aHR0cHM6Ly9leGFtcGxlLmNvbS8…" : "https://paste.sh/…"}
                   spellCheck={false}
                   autoCapitalize="off"
                   autoCorrect="off"
@@ -2193,7 +2262,9 @@ export default function HomePage() {
                 {base64Operation === "decode" && !base64Error ? (
                   <p className={validationStatus === "valid" ? "good" : "muted"} aria-live="polite">
                     {validationStatus === "valid"
-                      ? "Valid Base64, ready to decode"
+                      ? codesInBox > 1
+                        ? `${codesInBox} codes found, ready to decode`
+                        : "Valid Base64, ready to decode"
                       : validationStatus === "partial"
                         ? "Almost there. Check for missing characters."
                         : validationStatus === "invalid" && detectedType === "base64"
@@ -2228,6 +2299,7 @@ export default function HomePage() {
                     setBase64Error("");
                     setBase64Urls([]);
                     setBase64Results([]);
+                    setBase64Left(null);
                     setHasInput(false);
                   }}
                   disabled={!hasInput && !base64Output && base64Results.length === 0}
@@ -2321,27 +2393,21 @@ export default function HomePage() {
                 <div className="panelHead">
                   <h2 className="eyebrow">Decoded {base64Results.length} codes</h2>
                 </div>
-                {base64Results.map((r, i) => (
-                  <div key={i} className="kv urlRow">
-                    <span>
-                      {r.error
-                        ? `#${i + 1}: ${r.error}`
-                        : r.urls.length
-                          ? r.urls[0]
-                          : r.decoded || "(nothing decoded)"}
-                    </span>
-                    {!r.error && r.urls.length ? (
+                {base64Results.map((r, i) =>
+                  r.urls.length ? (
+                    r.urls.map((url, j) => linkRow(url, `${i}-${j}`))
+                  ) : (
+                    <div key={i} className="kv urlRow">
+                      <span>{r.decoded}</span>
                       <span className="pairInline">
-                        <button type="button" className="btn" onClick={() => copyText(r.urls[0], "Link copied")}>
-                          Copy link
-                        </button>
-                        <button type="button" className="btn" onClick={() => openInPasteSh(r.urls[0])}>
-                          Open
+                        <button type="button" className="btn" onClick={() => copyText(r.decoded, "Copied")}>
+                          Copy
                         </button>
                       </span>
-                    ) : null}
-                  </div>
-                ))}
+                    </div>
+                  ),
+                )}
+                {leftOut}
                 {base64Results.some((r) => r.urls.length) ? (
                   <div className="kv">
                     <button
@@ -2360,19 +2426,8 @@ export default function HomePage() {
                   <h2 className="eyebrow">{base64Operation === "decode" ? "Decoded" : "Encoded"}</h2>
                 </div>
                 <pre className="output">{base64Output}</pre>
-                {base64Urls.map((url, i) => (
-                  <div key={i} className="kv urlRow">
-                    <span>{url}</span>
-                    <span className="pairInline">
-                      <button type="button" className="btn" onClick={() => copyText(url, "Link copied")}>
-                        Copy link
-                      </button>
-                      <button type="button" className="btn" onClick={() => openInPasteSh(url)}>
-                        Open
-                      </button>
-                    </span>
-                  </div>
-                ))}
+                {base64Urls.map((url, i) => linkRow(url, i))}
+                {leftOut}
                 <div className="kv">
                   <button type="button" className="btn" onClick={() => copyText(base64Output, "Copied")}>
                     Copy all
@@ -2479,6 +2534,8 @@ export default function HomePage() {
           rows={importStarted ? importShown.length : 0}
           batches={importBatches.map((b) => `${b.type === "xtream" ? "Xtream" : "Stalker"} batch ${b.index}`)}
         />
+      ) : mode !== "base64" && !single && showBulk ? (
+        <JumpBar rows={shownRows.length} />
       ) : null}
 
       {toast ? (

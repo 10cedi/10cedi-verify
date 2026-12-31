@@ -16,7 +16,8 @@ The script builds the site twice (human check off, and on), starts three copies 
 | File | What it is |
 |------|------------|
 | `test_basics.py` | Everyday paths: single and bulk checks, channels, Base64, colour modes, Save to Mac, the human check |
-| `test_import.py` | The Bulk import tab: reading a pasted list, checking all of it in one go, keeping it |
+| `test_import.py` | The Bulk import tab: reading a pasted list, checking all of it in one go, keeping it, moving through it |
+| `test_codes.py` | Base64 codes: decoding several at once, and the bookmarklet that grabs them from a made-up Reddit page |
 | `test_edges.py` | Awkward paths: paste a login, the logo loader under attack, hostile servers (endless, slow and packed answers, a portal that lies about its size), the human check's pass, `/verify`, browser protections, bot blocking |
 | `mock-basic.js`, `mock-edge.js` | Fake IPTV servers on port 4001. `mock-basic.js` also answers on 4002, so a list can hold two portals |
 | `stub-cloudflare.js` | Loaded into the test servers only. Answers for Cloudflare, makes `pub.test` act as a public website, and gives `mix.test` and `alt.test` private addresses |
@@ -27,5 +28,7 @@ Lines that start `PASS INFO` record how the site behaves today without judging i
 ## Not covered
 
 - The real Cloudflare check. It only runs on the live site.
+- Real Reddit pages, and the bookmarklet in Firefox or Safari. The tests run it in Chromium on a made-up page.
+- A real Safari web app keeping an opened link in its own window.
 - A real Mac opening the Save to Mac link.
 - Waiting at the rate limit. That needs a build with a lower limit.

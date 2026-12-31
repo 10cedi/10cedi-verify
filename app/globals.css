@@ -715,8 +715,26 @@ textarea[data-state="valid"] {
 
 .pairInline {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+/* A decoded link that has been opened steps back, so the ones still to open stand out in a long list. */
+.urlRow[data-opened] > span:first-child {
+  color: var(--muted);
+}
+
+.openedMark {
+  margin-right: 4px;
+  color: var(--good);
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+.leftOut {
+  margin: 0;
+  font-size: 14px;
 }
 
 .output {
@@ -1186,6 +1204,12 @@ textarea[data-state="valid"] {
   }
 
   .jumpBar select {
+    flex: 1;
+  }
+
+  /* With no menu between them, the two buttons share the width. */
+  .jumpBar .btn:first-child:nth-last-child(2),
+  .jumpBar .btn:last-child:nth-child(2) {
     flex: 1;
   }
 }

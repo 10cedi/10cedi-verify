@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>CediCheck — Reddit Base64 bookmarklet</title>
     <meta name="robots" content="noindex" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
       :root { color-scheme: light dark; }
       body {
@@ -25,17 +26,12 @@
         text-decoration: none;
         cursor: grab;
       }
+      .grab:not([href]) { opacity: 0.5; cursor: default; }
       ol { padding-left: 1.2rem; }
       li { margin: 0.35rem 0; }
-      code, pre {
+      code {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 0.85em;
-      }
-      pre {
-        background: rgba(128, 128, 128, 0.12);
-        padding: 1rem;
-        border-radius: 0.6rem;
-        overflow-x: auto;
       }
       .muted { opacity: 0.7; font-size: 0.9rem; }
     </style>
@@ -45,7 +41,7 @@
     <p>
       Grabs every Base64 code on a Reddit post or subreddit page and copies them
       to your clipboard, one per line. Then switch to the
-      <strong>CediCheck Base64 decoder</strong> and paste — it lists each code
+      <strong>CediCheck Base64 decoder</strong> and paste — it lists each link
       with its own <strong>Open</strong> button.
     </p>
 
@@ -55,12 +51,12 @@
       <li>Drag this button onto the bookmarks bar:</li>
     </ol>
     <p>
-      <!-- The href is the minified bookmarklet; single-quoted so its double quotes survive. -->
-      <a
-        class="grab"
-        href='javascript:(function(){try{var t=document.body.innerText||"";var re=/aHR0[A-Za-z0-9+/\-_=]{12,}/g;var s={},o=[],m;while(m=re.exec(t)){var c=m[0].replace(/=+$/,"");if(!s[c]){s[c]=1;o.push(m[0]);}}if(!o.length){alert("No Base64 codes found on this page.");return;}var C=25;if(o.length>C){if(confirm("Found "+o.length+" codes on this page.\n\nOK = copy the first "+C+"\nCancel = copy all "+o.length)){o=o.slice(0,C);}}var p=o.join("\n");function d(){alert("Copied "+o.length+" code"+(o.length>1?"s":"")+" to the clipboard.\nSwitch to CediCheck and paste into the Base64 decoder.");}function f(){var a=document.createElement("textarea");a.value=p;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.focus();a.select();try{document.execCommand("copy");d();}catch(e){prompt("Copy these codes:",p);}document.body.removeChild(a);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(p).then(d,f);}else{f();}}catch(e){alert("Bookmarklet error: "+(e&&e.message?e.message:e));}})();'
-        >Grab Reddit codes</a
-      >
+      <!-- The link is made below from reddit-bookmarklet.js, so the button always carries the current code. -->
+      <a class="grab" id="grab">Getting the button ready…</a>
+    </p>
+    <p class="muted" id="again">
+      Already have the bookmark? It keeps the code it was made with. To get a
+      newer version, delete the old bookmark and drag the button again.
     </p>
     <p class="muted">
       Can't drag it? Create a new bookmark by hand and paste the code from
@@ -73,17 +69,44 @@
       <li>Open a Reddit post, or a subreddit list, in any browser.</li>
       <li>Click the <strong>Grab Reddit codes</strong> bookmark.</li>
       <li>It tells you how many codes it copied.</li>
-      <li>Open the CediCheck Base64 decoder and paste. Each code gets a row with an Open button.</li>
+      <li>Open the CediCheck Base64 decoder and paste. Each link gets a row with an Open button.</li>
     </ol>
     <p class="muted">
-      On a busy subreddit page with more than 25 codes, it asks first: OK copies
-      the first 25, Cancel copies all of them — so it never dumps hundreds on you
-      by surprise.
+      On a busy subreddit page with more than 25 codes, a small box in the corner
+      of the page asks first: copy the first 25, copy all of them, or cancel — so
+      it never dumps hundreds on you by surprise. The same box appears with a
+      Copy button if your browser will not let the bookmark copy by itself.
     </p>
 
     <p class="muted">
       Everything runs in your browser. Nothing is sent anywhere, and the
       bookmarklet only reads the text already on the page.
     </p>
+
+    <script>
+      // Turns the readable source into the bookmark's address: the opening comment and the comment lines are
+      // dropped to keep it short, and the rest is encoded so a bookmark can hold it.
+      (function () {
+        var button = document.getElementById("grab");
+        fetch("/reddit-bookmarklet.js")
+          .then(function (r) {
+            if (!r.ok) throw new Error("status " + r.status);
+            return r.text();
+          })
+          .then(function (source) {
+            var code = source
+              .replace(/^\s*\/\*[\s\S]*?\*\/\s*/, "")
+              .split("\n")
+              .map(function (line) { return line.trim(); })
+              .filter(function (line) { return line && line.indexOf("//") !== 0; })
+              .join("\n");
+            button.href = "javascript:" + encodeURIComponent(code);
+            button.textContent = "Grab Reddit codes";
+          })
+          .catch(function () {
+            button.textContent = "The button could not be made. Reload the page to try again.";
+          });
+      })();
+    </script>
   </body>
 </html>

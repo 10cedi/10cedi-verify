@@ -212,18 +212,38 @@ with sync_playwright() as p:
                 pg=new(w=w,h=h); bar=pg.locator('.jumpBar'); expect(bar).to_have_count(0); imp(pg,link('a')); until(lambda:len(batches(pg)),1); pg.wait_for_timeout(200); expect(bar).to_have_count(0)
                 pg.locator('#importBox').fill('\n'.join(link(f'u{i}') for i in range(118))+'\n'+link('bad','no')+f'\n{S}\n00:1A:79:00:00:01'); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('All 120 logins checked')).to_be_visible(timeout=60000)
                 y=lambda:pg.evaluate('Math.round(scrollY)'); end=lambda:pg.evaluate('document.documentElement.scrollHeight-innerHeight-Math.round(scrollY)'); top=lambda q,i=0:round(pg.locator(q).nth(i).bounding_box()['y'])
-                jump=bar.get_by_label('Jump to'); assert [o.strip() for o in jump.locator('option').all_inner_texts()]==['Jump to…','1–50 of 119','51–100 of 119','101–119 of 119','Xtream batch 1','Xtream batch 2','Xtream batch 3','Stalker batch 1'],jump.locator('option').all_inner_texts()
+                jump=bar.get_by_label('Jump to'); here=lambda:jump.get_attribute('data-here'); says=lambda:jump.locator('option').first.inner_text().strip(); assert [o.strip() for o in jump.locator('option').all_inner_texts()]==['Jump to…','1–50 of 119','51–100 of 119','101–119 of 119','Xtream batch 1','Xtream batch 2','Xtream batch 3','Stalker batch 1'],jump.locator('option').all_inner_texts()
                 pg.screenshot(path=f'move{w}-top.png')
-                jump.select_option('r50'); head=pg.locator('.bulk thead').bounding_box(); head=round(head['height']) if head else 0; until(lambda:abs(top('.bulk tbody tr',50)-head)<=2,True); until(jump.input_value,'r50'); pg.screenshot(path=f'move{w}-row51.png')
+                jump.select_option('r50'); head=pg.locator('.bulk thead').bounding_box(); head=round(head['height']) if head else 0; until(lambda:abs(top('.bulk tbody tr',50)-head)<=2,True); until(here,'r50'); until(says,'At 51–100 of 119'); pg.screenshot(path=f'move{w}-row51.png')
                 if head: assert abs(top('.bulk thead'))<=1,top('.bulk thead')
-                pg.mouse.wheel(0,-600); until(jump.input_value,'r0')
-                jump.select_option('b0'); until(lambda:abs(top('.panel:has(.batchList)')-12)<=2,True); until(jump.input_value,'b0')
-                bar.get_by_role('button',name='Bottom').click(); until(lambda:end()<=1,True); until(jump.input_value,'b3'); pg.screenshot(path=f'move{w}-bottom.png')
+                pg.mouse.wheel(0,-600); until(here,'r0')
+                jump.select_option('b0'); until(lambda:abs(top('.panel:has(.batchList)')-12)<=2,True); until(here,'b0'); until(says,'At Xtream batch 1')
+                # The menu rests on its first line, so choosing the place already on screen is still a change and goes back to its start.
+                jump.select_option('r50'); until(here,'r50'); pg.mouse.wheel(0,400); pg.wait_for_timeout(200); assert jump.input_value()=='' and here()=='r50',(jump.input_value(),here())
+                jump.select_option('r50'); until(lambda:abs(top('.bulk tbody tr',50)-head)<=2,True)
+                # A batch near the end cannot reach the top of the screen. The menu still names the one that was chosen, until the page is scrolled.
+                jump.select_option('b2'); until(here,'b2'); assert end()<=1,end(); pg.mouse.wheel(0,-300); until(lambda:here()!='b2',True)
+                bar.get_by_role('button',name='Bottom').click(); until(lambda:end()<=1,True); until(here,'b3'); pg.screenshot(path=f'move{w}-bottom.png')
                 last=pg.get_by_role('button',name='Load into checker').last.bounding_box(); assert last['y']+last['height']<=bar.bounding_box()['y'],(last,bar.bounding_box())
-                bar.get_by_role('button',name='Top').click(); until(y,0); until(jump.input_value,'')
+                bar.get_by_role('button',name='Top').click(); until(y,0); until(here,''); until(says,'Jump to…')
                 # The rows follow the filter
                 pg.get_by_role('button',name=re.compile('^Failed')).click(); until(lambda:jump.locator('option').nth(1).inner_text().strip(),'1–1 of 1')
                 assert pg.evaluate('document.documentElement.scrollWidth')<=w
+                # Opening a row in the single tester and coming back lands where the list was left.
+                pg.get_by_role('button',name=re.compile('^All')).first.click(); jump.select_option('r100'); until(here,'r100'); pg.mouse.wheel(0,250); pg.wait_for_timeout(300); was=y(); assert was>3000,was
+                pg.locator('.bulk tbody tr.canOpen').nth(104).locator('button').first.click(); expect(pg.get_by_label('Username')).to_have_value('u104'); until(y,0); expect(bar).to_have_count(0)
+                pg.get_by_role('button',name='Bulk import').click(); until(lambda:abs(y()-was)<=2,True); until(here,'r100')
                 pg.get_by_role('button',name='Xtream',exact=True).click(); expect(bar).to_have_count(0); return pg.errs or ''
             check(f'a long list has a bar for the top, the bottom, any 50 rows and any batch at {w}x{h}',m1)
+        for w,h in ((1280,900),(390,844)):
+            def m2():
+                pg=new(w=w,h=h); bar=pg.locator('.jumpBar'); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.locator('#lines').fill('\n'.join(link(f'u{i}') for i in range(4))); pg.get_by_role('button',name='Check all').click()
+                expect(pg.get_by_text('4 of 4',exact=True)).to_be_visible(timeout=60000); pg.wait_for_timeout(300)
+                if w>1000: expect(bar).to_have_count(0)  # a short table on a wide screen needs no bar
+                pg.locator('#lines').fill('\n'.join(link(f'u{i}') for i in range(50))); pg.get_by_role('button',name='Check all').click(); expect(pg.get_by_text('50 of 50',exact=True)).to_be_visible(timeout=60000)
+                expect(bar).to_have_count(1); assert bar.locator('select').count()==0 and [t.strip().lower() for t in bar.locator('button').all_inner_texts()]==['↑ top','↓ bottom'],bar.locator('button').all_inner_texts()
+                bar.get_by_role('button',name='Bottom').click(); until(lambda:pg.evaluate('document.documentElement.scrollHeight-innerHeight-Math.round(scrollY)')<=1,True)
+                rows=pg.locator('.bulk tbody tr').last.bounding_box(); assert rows['y']+rows['height']<=bar.bounding_box()['y'],(rows,bar.bounding_box())
+                bar.get_by_role('button',name='Top').click(); until(lambda:pg.evaluate('Math.round(scrollY)'),0); assert pg.evaluate('document.documentElement.scrollWidth')<=w; pg.screenshot(path=f'move-bulk{w}.png'); return pg.errs or ''
+            check(f'the ordinary Bulk checker gets Top and Bottom for a long table at {w}x{h}',m2)
     br.close()
