@@ -119,6 +119,24 @@ with sync_playwright() as p:
             pg.goto(A+'/#bulk'); pg.wait_for_timeout(300); key(pg,LINK); pg.goto(A+'/#bulk'); pg.wait_for_timeout(300); assert pg.locator('#importBox').input_value()==LINK
             pg.goto(A+'/#single'); pg.wait_for_timeout(300); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
         check('#single and #bulk keep a login that was pasted just before they arrive',p18)
+        def at(pg,box): pg.wait_for_timeout(300); assert focused(pg)==box and pg.url==A+'/' and not pg.errs,(focused(pg),pg.url,pg.errs)
+        def p19():
+            for end,box,other in (('#xtream','f-server-url','Stalker (MAC)'),('#stalker','f-portal-url','Xtream')):
+                pg=new(None); pg.goto(A+'/'+end); pg.wait_for_load_state('networkidle'); at(pg,box)
+                for run in ('Single','Bulk'):  # from the other type, already open and then opened afresh
+                    for fresh in (False,True):
+                        pg.get_by_role('button',name=other,exact=True).click(); pg.get_by_role('button',name=run,exact=True).click(); pg.wait_for_timeout(300)
+                        if fresh: pg.goto('about:blank')
+                        pg.goto(A+'/'+end); pg.wait_for_load_state('networkidle'); at(pg,box)
+                pg.get_by_role('button',name='Bulk',exact=True).click(); pg.goto(A+'/'+end); at(pg,box)  # same type, on Bulk
+                pg.goto(A+'/#bulk'); at(pg,'importBox'); pg.goto(A+'/'+end); at(pg,box)  # from Bulk import
+        check('#xtream and #stalker open Single on that type, from the other type, Bulk and Bulk import',p19)
+        def p20():
+            pg=new(None); pg.goto(A+'/#stalker'); pg.wait_for_load_state('networkidle'); key(pg,STB); pg.goto(A+'/#stalker'); at(pg,'f-portal-url'); v=vals(pg,'Portal URL','MAC address'); assert v==['http://localhost:4001/c','00:1A:79:AA:BB:CC'],v
+            pg.goto(A+'/#xtream'); at(pg,'f-server-url'); key(pg,LINK); pg.goto(A+'/#xtream'); at(pg,'f-server-url'); v=vals(pg,'Server URL','Username','Password'); assert v==[S,'a','pw'],v
+            pg.route('**/api/check/**',lambda r:None); pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_role('button',name='Checking…')).to_be_visible(); pg.goto(A+'/#stalker')
+            expect(pg.locator('.toast')).to_contain_text('still running'); assert pg.url==A+'/' and vals(pg,'Username')==['a'],pg.url
+        check('#xtream and #stalker keep a pasted login, and wait for a running check',p20)
         def sv():
             pg=new(); bulk(pg,[('a','pw'),('b','no'),('old','pw')]); expect(pg.get_by_text('3 of 3',exact=True)).to_be_visible(); pg.get_by_role('button',name=re.compile('^Failed')).click(); pg.get_by_role('button',name='Save to Mac').click()
             d=json.loads(pg.evaluate("atob(__link.split('data=')[1].replace(/-/g,'+').replace(/_/g,'/'))")); return [(l['username'],l['status'],l['reason'],l['expires']) for l in d['logins']]
