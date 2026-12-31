@@ -28,6 +28,14 @@ The codes in these posts are Base64 of a `paste.sh` link, so they all start with
 `aHR0` (the encoding of `http`). The bookmarklet matches tokens that begin that
 way, which keeps it from grabbing unrelated text.
 
+### Cap on a busy page
+
+A subreddit feed can expose a lot of codes. If more than **25** are found, the
+bookmarklet asks first: OK copies the first 25, Cancel copies all of them. On a
+single post (always a handful) it just copies without asking. The cap is the
+`CAP`/`C` constant in `public/reddit-bookmarklet.js` and the minified link in
+`public/reddit-bookmarklet.html` — change both if you adjust it.
+
 ## Install
 
 The draggable install page is served at **`/reddit-bookmarklet.html`**

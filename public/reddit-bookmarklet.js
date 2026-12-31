@@ -30,6 +30,16 @@
       alert("No Base64 codes found on this page.");
       return;
     }
+    // A subreddit feed can expose a lot of codes. Cap and ask before grabbing all.
+    var CAP = 25;
+    if (out.length > CAP) {
+      var firstOnly = confirm(
+        "Found " + out.length + " codes on this page.\n\n" +
+          "OK = copy the first " + CAP + "\n" +
+          "Cancel = copy all " + out.length
+      );
+      if (firstOnly) out = out.slice(0, CAP);
+    }
     var payload = out.join("\n");
     function done() {
       alert(

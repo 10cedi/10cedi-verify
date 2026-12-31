@@ -58,7 +58,7 @@
       <!-- The href is the minified bookmarklet; single-quoted so its double quotes survive. -->
       <a
         class="grab"
-        href='javascript:(function(){try{var t=document.body.innerText||"";var re=/aHR0[A-Za-z0-9+/\-_=]{12,}/g;var s={},o=[],m;while(m=re.exec(t)){var c=m[0].replace(/=+$/,"");if(!s[c]){s[c]=1;o.push(m[0]);}}if(!o.length){alert("No Base64 codes found on this page.");return;}var p=o.join("\n");function d(){alert("Copied "+o.length+" code"+(o.length>1?"s":"")+" to the clipboard.\nSwitch to CediCheck and paste into the Base64 decoder.");}function f(){var a=document.createElement("textarea");a.value=p;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.focus();a.select();try{document.execCommand("copy");d();}catch(e){prompt("Copy these codes:",p);}document.body.removeChild(a);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(p).then(d,f);}else{f();}}catch(e){alert("Bookmarklet error: "+(e&&e.message?e.message:e));}})();'
+        href='javascript:(function(){try{var t=document.body.innerText||"";var re=/aHR0[A-Za-z0-9+/\-_=]{12,}/g;var s={},o=[],m;while(m=re.exec(t)){var c=m[0].replace(/=+$/,"");if(!s[c]){s[c]=1;o.push(m[0]);}}if(!o.length){alert("No Base64 codes found on this page.");return;}var C=25;if(o.length>C){if(confirm("Found "+o.length+" codes on this page.\n\nOK = copy the first "+C+"\nCancel = copy all "+o.length)){o=o.slice(0,C);}}var p=o.join("\n");function d(){alert("Copied "+o.length+" code"+(o.length>1?"s":"")+" to the clipboard.\nSwitch to CediCheck and paste into the Base64 decoder.");}function f(){var a=document.createElement("textarea");a.value=p;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.focus();a.select();try{document.execCommand("copy");d();}catch(e){prompt("Copy these codes:",p);}document.body.removeChild(a);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(p).then(d,f);}else{f();}}catch(e){alert("Bookmarklet error: "+(e&&e.message?e.message:e));}})();'
         >Grab Reddit codes</a
       >
     </p>
@@ -75,6 +75,11 @@
       <li>It tells you how many codes it copied.</li>
       <li>Open the CediCheck Base64 decoder and paste. Each code gets a row with an Open button.</li>
     </ol>
+    <p class="muted">
+      On a busy subreddit page with more than 25 codes, it asks first: OK copies
+      the first 25, Cancel copies all of them — so it never dumps hundreds on you
+      by surprise.
+    </p>
 
     <p class="muted">
       Everything runs in your browser. Nothing is sent anywhere, and the
