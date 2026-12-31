@@ -963,7 +963,10 @@ export default function HomePage() {
 
   function openInPasteSh(urlToOpen?: string) {
     const targetUrl = urlToOpen || "https://paste.sh";
-    window.open(targetUrl, "_blank", "noopener,noreferrer");
+    // Apple keeps window.open links inside a Safari web app. "noopener" is left out because it may send them to the
+    // default browser instead, so the new window's way back to this page is cut by hand.
+    const opened = window.open(targetUrl, "_blank");
+    if (opened) opened.opener = null;
   }
 
   // Smart paste handler - detects content type and auto-processes based on operation mode

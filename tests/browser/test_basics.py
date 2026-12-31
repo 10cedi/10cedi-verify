@@ -97,6 +97,14 @@ with sync_playwright() as p:
         def d1():
             pg=new(); pg.get_by_role('button',name='Base64').click(); dec(pg,base64.b64encode(b'https://paste.sh/abc').decode()); expect(pg.locator('.output')).to_have_text('https://paste.sh/abc')
         check('Base64 decode',d1)
+        def d5():
+            pg=new(); pg.context.route('https://paste.sh/**',lambda r:r.fulfill(content_type='text/html',body='<title>paste</title>'))
+            pg.evaluate("()=>{const o=window.open.bind(window);window.open=(...a)=>{window.__open=a;return o(...a)}}")
+            pg.get_by_role('button',name='Base64').click(); dec(pg,base64.b64encode(b'https://paste.sh/abc').decode())
+            with pg.expect_popup() as p: pg.get_by_role('button',name='Open',exact=True).click()
+            w=p.value; w.wait_for_load_state(); assert w.url=='https://paste.sh/abc' and w.evaluate('window.opener') is None,(w.url,'the new window can reach CediCheck')
+            assert pg.evaluate('window.__open')==['https://paste.sh/abc','_blank'],pg.evaluate('window.__open')
+        check('Open shows a decoded link in a new window that cannot reach CediCheck',d5)
         def d2():
             pg=new(); pg.get_by_role('button',name='Base64').click(); dec(pg,base64.b64encode('Café ₵5'.encode()).decode()); expect(pg.locator('.output')).to_be_visible(); t=pg.locator('.output').inner_text(); assert t=='Café ₵5','shows '+t
         check('Base64 decode with accents',d2)

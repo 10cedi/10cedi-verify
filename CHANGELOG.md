@@ -33,6 +33,7 @@ From the security check of 2026-12-30. Each item has a test in `tests/browser/te
 
 ### Fixed
 
+- **Open on the Base64 page is meant to stay in the Safari web app**: A decoded link should open in a second CediCheck window on the Mac instead of the default browser. The opened page still cannot reach back into CediCheck
 - **Interrupted runs no longer fail good logins**: When a bulk run was stopped, or the human check ran out, a login whose answer was still arriving could be marked "Failed, Check failed." and was never checked again. It now stays "Not checked" and is checked when the run carries on
 - **Bulk import keeps the list**: The pasted list stays when you switch tabs and after a reload, until Clear or Reset. Before, leaving the tab emptied it
 - **Load into checker asks first**: Loading a batch into the Bulk checker asks before it replaces results that are still on screen
