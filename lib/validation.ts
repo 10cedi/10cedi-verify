@@ -117,6 +117,11 @@ export function parseXtreamFromUrlLine(line: string): { url: string; username: s
   return { url: origin, username, password };
 }
 
+/** The whole login as one playlist link, which VLC and other players open as it is. */
+export function xtreamPlaylistLink(login: { url: string; username: string; password: string }): string {
+  return `${login.url}/get.php?${new URLSearchParams({ username: login.username, password: login.password, type: "m3u_plus" })}`;
+}
+
 export function parseXtreamBulkLine(line: string, fallbackUrlOrigin: string): { url: string; username: string; password: string } {
   // Bulk Xtream supports either:
   // - full URLs (get.php/m3u) per line, OR

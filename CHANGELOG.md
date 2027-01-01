@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Copy link on working Xtream results**: On Bulk and Bulk import, each working row has a button that copies the whole login as one `get.php` link ending in `type=m3u_plus`, ready to paste into VLC or another player
 - **Retry failed**: On Bulk and Bulk import, one button checks only the failed logins again, and another only the ticked ones. The rest of the table stays as it is, and a row keeps its old answer until the new one arrives
 - **Tick boxes on results**: Every row starts ticked. Copy results and Save to Mac leave out the rows that are unticked
 - **Days left from and to**: Two boxes replace the fixed 30 and 90 day choices, and a menu shows, hides or picks out logins that have no expiry date

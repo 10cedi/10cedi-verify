@@ -18,6 +18,7 @@ import {
   type StatusFilter,
   type UndatedFilter,
 } from "@/lib/results";
+import { parseXtreamFromUrlLine, xtreamPlaylistLink } from "@/lib/validation";
 
 function when(ts: number | null): string {
   return ts ? new Date(ts).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -180,6 +181,7 @@ export function BulkResults({
   onRecheck,
   onStop,
   onOpen,
+  onCopyLink,
 }: {
   all: BulkRowResult[];
   shown: BulkRowResult[];
@@ -200,6 +202,7 @@ export function BulkResults({
   onRecheck: (rows: BulkRowResult[]) => void;
   onStop: () => void;
   onOpen: (row: BulkRowResult) => void;
+  onCopyLink: (link: string) => void;
 }) {
   const count = { working: 0, failed: 0, pending: 0 };
   for (const r of all) count[rowStatus(r.result)]++;
@@ -422,6 +425,21 @@ export function BulkResults({
                       <Mark status={waitingAgain ? "pending" : s}>{waitingAgain ? "Checking" : s === "working" ? "Working" : s === "failed" ? "Failed" : busy ? "Checking" : "Not checked"}</Mark>
                     </div>
                     <div className="cReason muted">{waitingAgain ? "" : failReason(r.result)}</div>
+                    {!stalker && s === "working" && !waitingAgain ? (
+                      <button
+                        type="button"
+                        className="btn cCopy"
+                        aria-label={`Copy link for ${[login.main, login.sub].filter(Boolean).join(", ")}`}
+                        title="Copy the full login link, to paste into VLC or another player"
+                        onClick={(e) => {
+                          // The row opens when it is clicked. Copying should not.
+                          e.stopPropagation();
+                          onCopyLink(xtreamPlaylistLink(parseXtreamFromUrlLine(r.input)));
+                        }}
+                      >
+                        Copy link
+                      </button>
+                    ) : null}
                   </td>
                   <td>
                     <div className="cDate">{expiryText(r.result)}</div>
