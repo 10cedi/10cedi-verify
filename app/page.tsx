@@ -32,6 +32,7 @@ import {
   normalizeUrl,
   parsePastedLogin,
   parseXtreamFromUrlLine,
+  xtreamPlaylistLink,
 } from "@/lib/validation";
 import { postCheck, postWithWait } from "@/lib/postCheck";
 
@@ -1470,8 +1471,7 @@ export default function HomePage() {
         const url = normalizeUrl(xtreamSingle.url);
         const username = xtreamSingle.username.trim();
         const password = xtreamSingle.password.trim();
-        const link = new URLSearchParams({ username, password, type: "m3u_plus" });
-        setCheckedLogin({ input: `${url}/get.php?${link}`, portalUrl: "" });
+        setCheckedLogin({ input: xtreamPlaylistLink({ url, username, password }), portalUrl: "" });
 
         const res = await postCheck("xtream", { url, username, password }, setWaiting);
         const json: unknown = await res.json().catch(() => ({}));
@@ -2523,6 +2523,7 @@ export default function HomePage() {
                   onRecheck={recheck}
                   onStop={stopBulk}
                   onOpen={openInSingle}
+                  onCopyLink={(link) => copyText(link, "Link copied")}
                 />
               ) : importBatches.length === 0 ? (
                 <EmptyState text="Paste a list to split it into batches." />
@@ -2669,6 +2670,7 @@ export default function HomePage() {
               onRecheck={recheck}
               onStop={stopBulk}
               onOpen={openInSingle}
+              onCopyLink={(link) => copyText(link, "Link copied")}
             />
           ) : (
             <EmptyState

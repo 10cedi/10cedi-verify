@@ -975,6 +975,21 @@ textarea[data-state="valid"] {
   inset: -12px 0;
 }
 
+.bulk .cCopy {
+  position: relative;
+  min-height: 30px;
+  margin-top: 6px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* Room for a finger, as for the link above. */
+.bulk .cCopy::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
 @media (hover: hover) {
   .bulk .canOpen:hover {
     background: var(--track);
@@ -1082,6 +1097,7 @@ textarea[data-state="valid"] {
   .cSub { grid-area: 3 / 2; }
   .cDate { grid-area: 3 / 3; text-align: right; color: var(--muted); font-size: 14px; }
   .cReason { grid-area: 4 / 2 / auto / span 2; }
+  .bulk .cCopy { grid-area: 4 / 2; justify-self: start; }
 
   .bulk td .muted {
     font-size: 14px;

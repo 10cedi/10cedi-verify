@@ -79,6 +79,14 @@ with sync_playwright() as p:
             pg=new(); bulk(pg,MIX); pg.get_by_role('button',name='Open localhost:4001, bad in').click(); expect(pg.get_by_label('Username')).to_have_value('bad'); expect(pg.get_by_label('Password')).to_have_value('no')
             pg.get_by_role('button',name='Check',exact=True).click(); expect(pg.get_by_text('This login didn’t work')).to_be_visible(); pg.get_by_role('button',name='Bulk',exact=True).click(); expect(pg.locator('.bulk tbody tr')).to_have_count(6)
         check('a failed row opens in the single check',t3)
+        def t7():
+            # Every working Xtream row copies its whole login as one link, whatever shape it was pasted in. Nothing else has the button.
+            pg=new(); pg.get_by_role('button',name='Bulk',exact=True).click(); pg.locator('#lines').fill('\n'.join([f'{S}/player_api.php?password=pw&username=day5%26%2B1',link('day20'),link('bad','no'),link('old')])); press(pg,'Check all'); expect(pg.get_by_text('4 of 4',exact=True)).to_be_visible(timeout=20000)
+            clip=lambda:pg.evaluate('navigator.clipboard.readText()'); expect(pg.locator('.cCopy')).to_have_count(2)
+            pg.get_by_role('button',name='Copy link for localhost:4001, day5&+1',exact=True).click(); expect(pg.locator('.toast')).to_contain_text('Link copied'); until(clip,f'{S}/get.php?username=day5%26%2B1&password=pw&type=m3u_plus')
+            pg.get_by_role('button',name='Copy link for localhost:4001, day20',exact=True).click(); until(clip,link('day20')); expect(pg.get_by_label('Username')).to_have_count(0); expect(pg.locator('.bulk tbody tr')).to_have_count(4)
+            pg=new(); imp(pg,'\n'.join([link('day9'),S,'00:1A:79:AA:BB:01'])); press(pg,'Check all'); expect(pg.get_by_text('All 2 logins checked')).to_be_visible(); press(pg,'Xtream 1'); pg.locator('.cCopy').click(); until(lambda:pg.evaluate('navigator.clipboard.readText()'),link('day9')); press(pg,'Stalker 1'); expect(pg.locator('.bulk tbody tr')).to_have_count(1); expect(pg.locator('.cCopy')).to_have_count(0); return pg.errs or None
+        check('a working Xtream row copies its full login link, and does not open',t7)
         def t4():
             for w,h in ((820,1180),(1180,820),(1440,900),(390,800)):
                 pg=new(w=w,h=h); bulk(pg,MIX); pg.screenshot(path=f'retry{w}.png',full_page=True); assert pg.evaluate('document.documentElement.scrollWidth')<=w,w
