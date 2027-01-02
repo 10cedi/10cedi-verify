@@ -73,7 +73,8 @@ From the security check of 2026-12-30. Each item has a test in `tests/browser/te
 ### Changed
 
 - **Paste straight away**: On a computer, the address box has the cursor as soon as the Xtream or Stalker page opens, and when you come back to the window. A whole login fills the form wherever on the page it is pasted
-- **Next.js 16 and React 19**: Upgraded from Next.js 14.2 and React 18. The security scanner now reports no known issues. Needs Node.js 20.9 or newer
+- **Next.js 16 and React 19**: Upgraded from Next.js 14.2 and React 18. The security scanner now reports no known issues.
+- **Node.js 26**: The site asks for Node.js 26.x by name instead of "20.9 or newer", so it only moves to a new major version when `package.json` says so. The Docker image uses 26 too
 - **Lint**: Next.js 16 no longer lints during builds, so `npm run lint` runs ESLint directly, with a new `eslint.config.mjs`
 - **Bot block file**: `middleware.ts` is now `proxy.ts`, the name Next.js 16 uses
 

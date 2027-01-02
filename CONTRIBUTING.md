@@ -46,7 +46,7 @@ Thank you for your interest in contributing! This document provides guidelines f
 
 ### Requirements
 
-- Node.js >= 18.0.0
+- Node.js 26.x
 - npm >= 9.0.0
 
 ### Available Scripts
