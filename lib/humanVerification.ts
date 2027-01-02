@@ -93,11 +93,18 @@ function humanCheckSwitchedOff(): boolean {
   return process.env.NODE_ENV !== "production" || process.env.SKIP_HUMAN_VERIFICATION === "1";
 }
 
+function isTrustedNetwork(req: Request): boolean {
+  const visitor = networkOf(getClientIp(req));
+  if (visitor === "unknown") return false;
+  return (process.env.TRUSTED_IPS || "").split(/[\s,]+/).some((ip) => ip !== "" && networkOf(ip) === visitor);
+}
+
 export async function isHumanVerified(req: Request, nowMs: number): Promise<boolean> {
   const secret = process.env.HUMAN_COOKIE_SECRET;
   // With no secret there is nothing to check a pass against. On the live site that is a lost setting,
   // not a choice, so nobody counts as checked until it is put back.
   if (!secret) return humanCheckSwitchedOff();
+  if (isTrustedNetwork(req)) return true;
 
   const cookies = parseCookieHeader(req.headers.get("cookie"));
   const v = cookies[HUMAN_COOKIE_NAME];

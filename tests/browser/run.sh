@@ -27,7 +27,7 @@ fi
 start() { # $1 = fake IPTV server to use
   node "$T/$1" & PIDS+=($!)
   (cd "$ROOT" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost,alt.test SKIP_HUMAN_VERIFICATION=1 exec $NEXT start -p 3201 >"$T/.server-a.log" 2>&1) & PIDS+=($!)
-  (cd "$W" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost HUMAN_COOKIE_SECRET=test-secret TURNSTILE_SECRET_KEY=x TURNSTILE_ALLOWED_HOSTNAMES=localhost exec $NEXT start -p 3202 >"$T/.server-b.log" 2>&1) & PIDS+=($!)
+  (cd "$W" && NODE_OPTIONS="--require $T/stub-cloudflare.js" CHECK_ALLOW_PRIVATE_HOSTS=localhost HUMAN_COOKIE_SECRET=test-secret TRUSTED_IPS="192.0.2.44, 2001:db8:77:1::5" TURNSTILE_SECRET_KEY=x TURNSTILE_ALLOWED_HOSTNAMES=localhost exec $NEXT start -p 3202 >"$T/.server-b.log" 2>&1) & PIDS+=($!)
   # A live site that has lost its secret: no secret, and nothing that says the human check is off on purpose.
   (cd "$ROOT" && CHECK_ALLOW_PRIVATE_HOSTS=localhost exec $NEXT start -p 3203 >"$T/.server-c.log" 2>&1) & PIDS+=($!)
   wait_for 4001; wait_for 3201; wait_for 3202; wait_for 3203
