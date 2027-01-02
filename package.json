@@ -21,7 +21,7 @@
     "react"
   ],
   "engines": {
-    "node": ">=20.9.0",
+    "node": "26.x",
     "npm": ">=9.0.0"
   },
   "scripts": {

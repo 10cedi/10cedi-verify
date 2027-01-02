@@ -123,7 +123,7 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ### Requirements
 
-- **Node.js** >= 20.9.0 LTS
+- **Node.js** 26.x
 - **npm** >= 9.0.0 (or pnpm/yarn)
 
 ### Optional
