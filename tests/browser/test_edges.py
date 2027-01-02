@@ -228,6 +228,18 @@ with sync_playwright() as p:
             assert chk('bob',B,h={**ck,'x-forwarded-for':v4},who=who).status==200 and chk('bob',B,h={**ck,'x-forwarded-for':'198.51.100.8'},who=who).status==403
             return out
         check('the logo loader needs the human check, and a pass only works from the network it was given to',gate)
+        def trusted():
+            who=api(); out={}
+            for ip,ok in (('192.0.2.44',True),('2001:db8:77:1:aaaa::9',True),('192.0.2.45',False),('2001:db8:77:2::5',False),('203.0.113.9, 192.0.2.44',False),('unknown',False),('',False)):
+                h={'x-forwarded-for':ip}; v=who.get(B+'/api/check-verification',headers=h).json()['verified']; s1=chk('bob',B,h=h,who=who).status; out[ip]=(v,s1)
+                assert (v,s1)==((True,200) if ok else (False,403)),(ip,v,s1)
+            assert who.get(C+'/api/check-verification',headers={'x-forwarded-for':'192.0.2.44'}).json()['verified'] is False
+            for ip,boxes in (('192.0.2.44',0),('192.0.2.45',1)):
+                pg=new(None); pg.context.set_extra_http_headers({'x-forwarded-for':ip}); pg.goto(B); pg.wait_for_load_state('networkidle'); expect(pg.get_by_text('Quick human check')).to_have_count(boxes)
+                if not boxes: login(pg); expect(pg.get_by_text('Quick human check')).to_have_count(0); expect(pg.get_by_role('button',name='Copy result')).to_be_enabled()
+                pg.context.close()
+            return out
+        check('network settings',trusted)
         def lost():
             r=chk('bob',C); assert r.status==403 and r.json()['code']=='human_verification_required',(r.status,r.text()[:80])
             assert rq.get(C+'/api/check-verification').json()['verified'] is False
